@@ -62,8 +62,7 @@ cat rules.acl | efw apply      # stdin
 - **旧版 nft（<1.0）**：用独立命令 `efw-nft08`（`cmd/efw-nft08`），CLI 参数与 apply 流程相同，产物固定为 0.8 方言；`efw` 本身不再提供 `--compat`。`masquerade` 在 `efw-nft08` 下直接报 `E102`（inet 族 NAT 需内核 ≥5.2）。nft 0.8 的 `ct original` 实测可用。
 - `efw` 与 `efw-nft08` 共用 apply 传输层（`/dev/stdin`、`nft list tables`、含 `delete` 的最终批次校验），差异只在编译产物方言。
 - 只替换自己的 `table inet <table>`，不执行 `flush ruleset`，不碰容器运行时（Docker/Podman）的链；nft 批次是原子的，失败不会留下半套规则。
-- apply 不做自动备份——规则源文件就是唯一事实来源；`-o/--output` 只属于 `compile`，`apply` 不接受。
-- 文件头 `output /etc/nftables.d/efw.nft`：apply **成功后**把同一份产物写到该路径（自动创建父目录、权限 `0644`、同目录临时文件 + rename 原子覆盖、拒绝符号链接）；写失败返回 `E104`（exit 2）并注明「规则已生效」。`compile` 与 `-c` 不写这个文件。
+- apply 不做自动备份——规则源文件就是唯一事实来源；`-o/--output` 只属于 `compile`，`apply` 不接受。需要「已生效规则」快照时在 apply 之后单独存一份（如 `efw compile -f /etc/fw.sh -o /etc/nftables.d/efw.nft` 或 `nft list ruleset > ...`），而不是写进 ACL。
 - 与 `/etc/fw.sh` 的差异：efw 默认全局生效（可用独立 `iface <网卡名>` 规则按入口网卡整卡放行/拒绝），也不使用 ipset。
 - shebang 用法：`#!/usr/local/bin/efw apply`；`rc.local` 直接调用同一文件即可开机重建。想沿用 `/etc/fw.sh` 的习惯，把 ACL 写到 `/etc/fw.sh`、首行加同一 shebang 并 `chmod +x`，之后照旧「编辑 → 执行」。
 

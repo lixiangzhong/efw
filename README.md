@@ -128,7 +128,6 @@ nft -f rules.nft      # 真正生效
 established auto|off               # 默认 auto：链首放行已建立连接
 v6-bootstrap auto|off              # 默认 auto：兜底为 drop/reject 时放行 IPv6 NDP/MLD/ICMPv6 错误与 DHCPv6
 priority <关键字|整数>             # input/forward 链 priority（默认 -99；显式 --priority 优先）
-output <绝对路径.nft>              # apply 成功后把产物落盘（自动建父目录、原子覆盖；compile/-c 不写）
 
 accept { <规则> }                  # 块内省略 action，继承块动作（allow 是 accept 的别名）
 drop { <规则> }                    # 同上（reject 同理）
@@ -214,21 +213,6 @@ dnat {
 - 严格按书写顺序生成，NAT 首条匹配生效；不参与兜底与优化。文件仍需满足「最后一条匹配一切」。
 - prerouting 链排在 iptables/Docker 的 `dstnat`(-100) 之后，不抢容器已发布端口；需要内核 ≥ 5.2，`efw-nft08` 直接报 E102。
 - `redirect` 会改写目的地址：服务若需要原目的端口，UDP 侧要用 `IP_RECVORIGDSTADDR` 取回；透明代理场景应评估 TPROXY 而非 dnat。
-
-## output 落盘（apply）
-
-ACL 文件头写 `output /etc/nftables.d/efw.nft` 后，`apply` 会把同一份产物也写到该文件：路径必须是绝对路径且以 `.nft` 结尾，自动创建父目录，同目录临时文件 + rename 原子覆盖（`0644`）。`compile` 与 `-c` 只编译/检查，不写这个文件。
-
-**顺序是先应用规则、成功后再写文件**，所以文件始终是「当前已生效规则」的快照：
-
-| 场景 | 内核 | output 文件 | 退出码 |
-|:--|:--|:--|:--|
-| 编译失败 | 未触碰 | 不写，保留旧文件 | 1 |
-| `nft -c` 校验失败 | 旧表不变 | 不写 | 2 |
-| `nft -f` 应用失败 | 旧表不变（批次原子） | 不写，旧文件仍在 | 2 |
-| 应用成功、写文件失败 | 新规则已生效 | 旧文件未更新 | 2（提示「规则已生效」） |
-
-反过来先写文件的风险：apply 失败时会留下与内核不一致的文件，而该文件常被 `nftables.service` 在开机时 `include`，下次重启会把一份从未成功应用过的规则带上线。
 
 ## 容器访问宿主机（按需放行）
 
