@@ -269,9 +269,7 @@ type File struct {
 	V6Bootstrap bool // true = auto
 	Forward     bool // true = auto（同时生成 forward 链，仅匹配 DNAT 流量）
 	// Priority 是 ACL 文件头 `priority` 指令的值（已归一）；空字符串表示文件未指定。
-	Priority string
-	// Output 是 ACL 文件头 `output` 指令的落盘路径（已 Clean）；仅 apply 成功后写入，空字符串表示未指定。
-	Output      string
+	Priority    string
 	Rules       []Rule
 	Masquerades []Masquerade
 	Dnats       []Dnat

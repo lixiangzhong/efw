@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"fmt"
 	"net/netip"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -44,7 +43,6 @@ var directiveNames = map[string]struct{}{
 	"v6-bootstrap": {},
 	"forward":      {},
 	"priority":     {},
-	"output":       {},
 }
 
 // blockKind 区分动作块、masquerade（出站源 NAT）、dnat（入站目的 NAT）块与命名集合块。
@@ -87,7 +85,6 @@ type parser struct {
 	v6Set        bool
 	forwardSet   bool
 	prioritySet  bool
-	outputSet    bool
 	rulesStarted bool
 	block        *blockCtx
 }
@@ -443,6 +440,8 @@ func (p *parser) parseTopLine(lineNo int, rawLine, text string) {
 	switch {
 	case first == "default":
 		p.directiveErr(lineNo, "default 指令已移除：未命中策略改由文件末尾的兜底规则表达（如 drop { * }）")
+	case first == "output":
+		p.directiveErr(lineNo, "output 指令已移除：产物快照改用 compile -o 或重定向（如 efw compile -f fw.sh -o /etc/nftables.d/efw.nft）")
 	case isDirective(first):
 		p.parseDirective(lineNo, fields)
 	case looksLikeUnknownDirective(fields):
@@ -557,34 +556,7 @@ func (p *parser) parseDirective(lineNo int, fields []string) {
 		}
 		p.file.Priority = v
 		p.prioritySet = true
-	case "output":
-		if p.outputSet {
-			p.directiveErr(lineNo, "output 指令重复")
-			return
-		}
-		v, ok := normalizeOutputPath(fields[1])
-		if !ok {
-			p.semanticErr(lineNo, "output 只接受以 .nft 结尾的绝对路径，得到 %q", fields[1])
-			return
-		}
-		p.file.Output = v
-		p.outputSet = true
 	}
-}
-
-// normalizeOutputPath 校验 output 指令的落盘路径：必须是绝对路径且以 .nft 结尾，
-// 返回 Clean 后的路径；ok=false 表示非法。
-//
-// 绝对路径 + .nft 后缀是安全边界：ACL 来自版本库时也要防止被篡改成写任意 root 文件。
-func normalizeOutputPath(raw string) (string, bool) {
-	if !filepath.IsAbs(raw) {
-		return "", false
-	}
-	cleaned := filepath.Clean(raw)
-	if !strings.HasSuffix(strings.ToLower(cleaned), ".nft") {
-		return "", false
-	}
-	return cleaned, true
 }
 
 // ruleParts 是一条规则解析完成的中间结果。

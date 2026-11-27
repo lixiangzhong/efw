@@ -50,6 +50,7 @@ func TestCompileErrors(t *testing.T) {
 		{"多个匹配一切规则", "drop\nreject\n", errs.CategorySemantic, errs.CodeSemantic, "匹配一切的规则必须是展开后的最后一条"},
 		{"未知指令", "bogus auto\n1.1.1.1 -> tcp *:80 accept\n", errs.CategorySemantic, errs.CodeDirective, "未知指令"},
 		{"default 已移除", "default deny\n1.1.1.1 -> tcp *:80 accept\n", errs.CategorySemantic, errs.CodeDirective, "default 指令已移除"},
+		{"output 已移除", "output /etc/nftables.d/efw.nft\n1.1.1.1 -> tcp *:80 accept\n", errs.CategorySemantic, errs.CodeDirective, "output 指令已移除"},
 	}
 
 	for _, tc := range cases {

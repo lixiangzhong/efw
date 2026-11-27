@@ -8,14 +8,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/lixiangzhong/efw/internal/errs"
 	"github.com/lixiangzhong/efw/internal/ir"
-	"github.com/lixiangzhong/efw/internal/parser"
 	"github.com/urfave/cli/v3"
 )
 
@@ -238,11 +236,10 @@ func applyCommand(app App, stdin io.Reader, stderr io.Writer) *cli.Command {
 	}
 }
 
-// compileResult 是编译产物、告警与 output 指令的落盘路径。
+// compileResult 是编译产物与告警。
 type compileResult struct {
-	ruleset    []byte
-	warns      []errs.Warning
-	outputPath string
+	ruleset []byte
+	warns   []errs.Warning
 }
 
 // readSource 解析输入来源：-f/--file、唯一位置参数，否则 stdin。
@@ -280,11 +277,6 @@ func buildCompiled(app App, opts compileOptions, priority string, positional []s
 	if err != nil {
 		return compileResult{}, err
 	}
-	// output 指令只在 apply 成功后落盘；这里先从 DSL 读出路径（解析失败时交给下面的 Compiler 报错）。
-	var outputPath string
-	if file, parseErrs := parser.Parse(source, src); len(parseErrs) == 0 {
-		outputPath = file.Output
-	}
 	ruleset, warns, compileErr := app.Compiler(src, Options{
 		Table:       opts.table,
 		Chain:       opts.chain,
@@ -305,7 +297,7 @@ func buildCompiled(app App, opts compileOptions, priority string, positional []s
 	if compileErr != nil {
 		return compileResult{}, compileError(compileErr)
 	}
-	return compileResult{ruleset: ruleset, warns: warns, outputPath: outputPath}, nil
+	return compileResult{ruleset: ruleset, warns: warns}, nil
 }
 
 // compileError 把编译错误转换为退出码 1 的命令错误。
@@ -387,54 +379,7 @@ func applyAction(app App, cmd *cli.Command, positional []string, stdin io.Reader
 	if applyErr := app.Applier(result.ruleset, opts.table); applyErr != nil {
 		return &commandError{code: 2, lines: []string{applyErr.Error()}}
 	}
-	// output 指令：apply 成功后把同一份产物落盘，文件即「已生效规则」的快照。
-	// 失败时规则已经生效，错误信息必须说明这一点，避免运维误判为整体失败。
-	if result.outputPath != "" {
-		if outErr := writeOutputFile(result.outputPath, result.ruleset); outErr != nil {
-			return &commandError{code: 2, lines: []string{
-				errs.NewError("", 0, 0, errs.CategoryApply, errs.CodeApply,
-					"规则已生效，但写入 %s 失败：%v", result.outputPath, outErr).Format(),
-			}}
-		}
-	}
 	return nil
-}
-
-// writeOutputFile 把产物写到 output 指令指定的路径：自动创建父目录、原子覆盖、拒绝符号链接。
-//
-// 权限固定 0644（产物不含机密），父目录 0755。写入走同目录临时文件 + rename，
-// 避免 nft 读到半截文件；目标已是符号链接时直接拒绝，防止 ACL 被篡改后写到意外位置。
-func writeOutputFile(path string, data []byte) error {
-	if info, err := os.Lstat(path); err == nil {
-		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("目标路径是符号链接")
-		}
-		if info.IsDir() {
-			return fmt.Errorf("目标路径是目录")
-		}
-	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".efw-output-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName) // rename 成功后是 no-op，失败时清理残留。
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0o644); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
 }
 
 func versionCommand(app App, stdout io.Writer) *cli.Command {
