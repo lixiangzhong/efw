@@ -46,6 +46,14 @@ const (
 const v6BootstrapTypes = "destination-unreachable, packet-too-big, time-exceeded, parameter-problem, " +
 	"nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, mld-listener-query"
 
+// icmp4DiagTypes/icmp6DiagTypes 是用户规则 icmp/icmp4/icmp6 放行的诊断类型集合（ping + mtr）。
+const (
+	icmp4DiagTypes = "echo-request, echo-reply, destination-unreachable, time-exceeded"
+	icmp6DiagTypes = "echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded"
+	icmp4Expr      = "ip protocol icmp icmp type { " + icmp4DiagTypes + " }"
+	icmp6Expr      = "ip6 nexthdr ipv6-icmp icmpv6 type { " + icmp6DiagTypes + " }"
+)
+
 // Options 是产物头的元信息与部署参数。
 type Options struct {
 	Table     string
@@ -124,6 +132,10 @@ func renderChain(b *strings.Builder, f *ir.File, plan optimize.Plan, opts Option
 	if f.Established {
 		fmt.Fprintf(b, "%s# auto: 已建立连接放行\n", indentChain)
 		fmt.Fprintf(b, "%sct state established,related accept\n\n", indentChain)
+		if !forward && f.FallbackDeny() {
+			fmt.Fprintf(b, "%s# auto: 丢弃无效状态连接\n", indentChain)
+			fmt.Fprintf(b, "%sct state invalid drop\n\n", indentChain)
+		}
 	}
 	if !forward && f.V6Bootstrap && f.FallbackDeny() {
 		fmt.Fprintf(b, "%s# auto: IPv6 基础设施（NDP / MLD / ICMPv6 错误，含 PMTUD）\n", indentChain)
@@ -336,18 +348,38 @@ func renderRule(b *strings.Builder, r optimize.Rule, logPrefix string, unreachab
 //   - 协议省略 + 端口：拆成 tcp/udp 两条（proto-dst 需要显式单协议上下文）；
 //   - 端口为多个内联值/范围：拆成每条一个值/范围（内联集合 + proto-dst 无效，命名 set 有效）。
 func ruleTexts(r optimize.Rule, logPrefix string, forward bool) []string {
-	families := []ir.Family{ir.FamilyAny}
-	switch {
-	case hasPrivate(r):
-		families = []ir.Family{ir.FamilyIPv4, ir.FamilyIPv6}
-	case isNamedSource(r):
-		families = namedFamilies(r)
-	}
+	families := ruleFamilies(r)
 	texts := make([]string, 0, len(families))
 	for _, family := range families {
 		texts = append(texts, familyRuleTexts(r, logPrefix, forward, family)...)
 	}
 	return texts
+}
+
+// ruleFamilies 返回规则需要展开的地址族列表。
+// private 与混合命名集合按集合包含的族展开；双栈 icmp 在未钉死族时拆为 v4/v6 两条
+// （因 table inet 下 icmp type 与 icmpv6 type 不能混在一条规则里）。
+func ruleFamilies(r optimize.Rule) []ir.Family {
+	switch {
+	case hasPrivate(r):
+		return []ir.Family{ir.FamilyIPv4, ir.FamilyIPv6}
+	case isNamedSource(r):
+		return namedFamilies(r)
+	case r.Proto == ir.ProtoICMP:
+		return icmpFamilies(r)
+	default:
+		return []ir.Family{ir.FamilyAny}
+	}
+}
+
+func icmpFamilies(r optimize.Rule) []ir.Family {
+	if r.Src.HasFamily() {
+		return []ir.Family{r.Src.Family}
+	}
+	if r.Dst.HasFamily() {
+		return []ir.Family{r.Dst.Family}
+	}
+	return []ir.Family{ir.FamilyIPv4, ir.FamilyIPv6}
 }
 
 // isNamedSource 报告源地址是否是用户命名集合（private 由 hasPrivate 单独处理）。
@@ -480,9 +512,9 @@ func ruleText(r optimize.Rule, logPrefix string, forward bool, family ir.Family)
 		}
 	}
 	if forward {
-		parts = append(parts, forwardProtoExpr(r)...)
+		parts = append(parts, forwardProtoExpr(r, family)...)
 	} else {
-		parts = append(parts, protoExpr(r)...)
+		parts = append(parts, protoExpr(r, family)...)
 	}
 	if r.Log || r.LogOnly {
 		parts = append(parts, fmt.Sprintf("log prefix \"%s\" level info", logPrefix))
@@ -537,7 +569,7 @@ func ifaceExpr(name string) string {
 }
 
 // protoExpr 生成协议/端口匹配表达式。
-func protoExpr(r optimize.Rule) []string {
+func protoExpr(r optimize.Rule, family ir.Family) []string {
 	switch r.Proto {
 	case ir.ProtoTCP:
 		if r.Ports.IsAny() {
@@ -550,7 +582,7 @@ func protoExpr(r optimize.Rule) []string {
 		}
 		return []string{"udp dport", portsExpr(r.Ports)}
 	case ir.ProtoICMP:
-		return []string{"meta l4proto { icmp, ipv6-icmp }"}
+		return icmpDiagExpr(family)
 
 	// 单地址族变体：先限定 nfproto，再匹配具体协议/端口。
 	case ir.ProtoTCP4:
@@ -562,9 +594,9 @@ func protoExpr(r optimize.Rule) []string {
 	case ir.ProtoUDP6:
 		return familyProtoExpr("ipv6", "udp", r.Ports)
 	case ir.ProtoICMP4:
-		return []string{"meta nfproto ipv4 meta l4proto icmp"}
+		return []string{icmp4Expr}
 	case ir.ProtoICMP6:
-		return []string{"meta nfproto ipv6 meta l4proto ipv6-icmp"}
+		return []string{icmp6Expr}
 
 	default:
 		if r.Ports.IsAny() {
@@ -574,9 +606,16 @@ func protoExpr(r optimize.Rule) []string {
 	}
 }
 
+func icmpDiagExpr(family ir.Family) []string {
+	if family == ir.FamilyIPv6 {
+		return []string{icmp6Expr}
+	}
+	return []string{icmp4Expr}
+}
+
 // forwardProtoExpr 在 forward 链中按 DNAT 前的端口匹配（ct original proto-dst）。
 // nft 要求该表达式带 l4proto 守卫，故每种协议都显式写出协议匹配。
-func forwardProtoExpr(r optimize.Rule) []string {
+func forwardProtoExpr(r optimize.Rule, family ir.Family) []string {
 	switch r.Proto {
 	case ir.ProtoTCP:
 		if r.Ports.IsAny() {
@@ -589,7 +628,7 @@ func forwardProtoExpr(r optimize.Rule) []string {
 		}
 		return []string{"meta l4proto udp ct original proto-dst", portsExpr(r.Ports)}
 	case ir.ProtoICMP:
-		return []string{"meta l4proto { icmp, ipv6-icmp }"}
+		return icmpDiagExpr(family)
 	case ir.ProtoTCP4:
 		return forwardFamilyProtoExpr("ipv4", "tcp", r.Ports)
 	case ir.ProtoTCP6:
@@ -599,9 +638,9 @@ func forwardProtoExpr(r optimize.Rule) []string {
 	case ir.ProtoUDP6:
 		return forwardFamilyProtoExpr("ipv6", "udp", r.Ports)
 	case ir.ProtoICMP4:
-		return []string{"meta nfproto ipv4 meta l4proto icmp"}
+		return []string{icmp4Expr}
 	case ir.ProtoICMP6:
-		return []string{"meta nfproto ipv6 meta l4proto ipv6-icmp"}
+		return []string{icmp6Expr}
 	default:
 		// ProtoAny + 端口由 ruleTexts 拆成 tcp/udp 两条；协议集合形式在内核中
 		// 会让 ct original proto-dst 变成 invalid type，不能在此生成。

@@ -13,6 +13,9 @@ table inet efw {
         # auto: 已建立连接放行
         ct state established,related accept
 
+        # auto: 丢弃无效状态连接
+        ct state invalid drop
+
         # 5: tcp4
         meta nfproto ipv4 meta l4proto tcp accept
 
@@ -26,10 +29,10 @@ table inet efw {
         meta nfproto ipv6 meta l4proto udp accept
 
         # 9: icmp4
-        meta nfproto ipv4 meta l4proto icmp accept
+        ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept
 
         # 10: icmp6
-        meta nfproto ipv6 meta l4proto ipv6-icmp accept
+        ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } accept
 
         # 11: tcp
         meta l4proto tcp accept
@@ -38,7 +41,8 @@ table inet efw {
         meta l4proto udp accept
 
         # 13: icmp
-        meta l4proto { icmp, ipv6-icmp } accept
+        ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept
+        ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } accept
 
         # 16: drop { * }
         drop
@@ -65,10 +69,10 @@ table inet efw {
         ct status dnat meta nfproto ipv6 meta l4proto udp accept
 
         # 9: icmp4
-        ct status dnat meta nfproto ipv4 meta l4proto icmp accept
+        ct status dnat ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept
 
         # 10: icmp6
-        ct status dnat meta nfproto ipv6 meta l4proto ipv6-icmp accept
+        ct status dnat ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } accept
 
         # 11: tcp
         ct status dnat meta l4proto tcp accept
@@ -77,7 +81,8 @@ table inet efw {
         ct status dnat meta l4proto udp accept
 
         # 13: icmp
-        ct status dnat meta l4proto { icmp, ipv6-icmp } accept
+        ct status dnat ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept
+        ct status dnat ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } accept
 
         # 16: drop { * }
         ct status dnat drop

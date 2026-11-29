@@ -20,7 +20,8 @@ table inet efw {
         meta l4proto udp log prefix "efw: " level info drop
 
         # 8: reject { icmp * }
-        meta l4proto { icmp, ipv6-icmp } reject
+        ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } reject
+        ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } reject
 
         # 10: accept { * }
         accept
@@ -41,7 +42,8 @@ table inet efw {
         ct status dnat meta l4proto udp log prefix "efw: " level info drop
 
         # 8: reject { icmp * }
-        ct status dnat meta l4proto { icmp, ipv6-icmp } reject
+        ct status dnat ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } reject
+        ct status dnat ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } reject
 
         # 10: accept { * }
         ct status dnat accept

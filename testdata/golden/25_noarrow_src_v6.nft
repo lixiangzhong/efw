@@ -13,6 +13,9 @@ table inet efw {
         # auto: 已建立连接放行
         ct state established,related accept
 
+        # auto: 丢弃无效状态连接
+        ct state invalid drop
+
         # 4: accept { 2001:db8::1 }
         ip6 saddr 2001:db8::1 accept
 
@@ -29,7 +32,7 @@ table inet efw {
         ip6 saddr 2001:db8::5 meta l4proto udp accept
 
         # 11: accept { icmp 2001:db8::6 }
-        ip6 saddr 2001:db8::6 meta l4proto { icmp, ipv6-icmp } accept
+        ip6 saddr 2001:db8::6 ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } accept
 
         # 14: drop { 2001:db8::7 tcp }
         ip6 saddr 2001:db8::7 meta l4proto tcp drop
@@ -38,7 +41,7 @@ table inet efw {
         ip6 saddr 2001:db8::8 meta l4proto udp drop
 
         # 16: reject { 2001:db8::9 icmp }
-        ip6 saddr 2001:db8::9 meta l4proto { icmp, ipv6-icmp } reject
+        ip6 saddr 2001:db8::9 ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } reject
 
         # 19: accept { 2001:db8::/32 }
         ip6 saddr 2001:db8::/32 accept
@@ -86,7 +89,7 @@ table inet efw {
         ct status dnat ip6 saddr 2001:db8::5 meta l4proto udp accept
 
         # 11: accept { icmp 2001:db8::6 }
-        ct status dnat ip6 saddr 2001:db8::6 meta l4proto { icmp, ipv6-icmp } accept
+        ct status dnat ip6 saddr 2001:db8::6 ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } accept
 
         # 14: drop { 2001:db8::7 tcp }
         ct status dnat ip6 saddr 2001:db8::7 meta l4proto tcp drop
@@ -95,7 +98,7 @@ table inet efw {
         ct status dnat ip6 saddr 2001:db8::8 meta l4proto udp drop
 
         # 16: reject { 2001:db8::9 icmp }
-        ct status dnat ip6 saddr 2001:db8::9 meta l4proto { icmp, ipv6-icmp } reject
+        ct status dnat ip6 saddr 2001:db8::9 ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } reject
 
         # 19: accept { 2001:db8::/32 }
         ct status dnat ip6 saddr 2001:db8::/32 accept

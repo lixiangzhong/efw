@@ -19,6 +19,9 @@ table inet efw {
         # auto: 已建立连接放行
         ct state established,related accept
 
+        # auto: 丢弃无效状态连接
+        ct state invalid drop
+
         # 5: tcp 1.1.4.0/24 -> 80
         # 6: tcp 1.1.4.0/24 -> 443
         ip saddr 1.1.4.0/24 tcp dport @s_svc_f27d64ea accept
@@ -27,7 +30,8 @@ table inet efw {
         ip saddr 2.2.2.2 meta l4proto { tcp, udp } th dport 8080 accept
 
         # 8: icmp            *
-        meta l4proto { icmp, ipv6-icmp } accept
+        ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept
+        ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } accept
 
         # 12: 3.3.3.3 -> 22 log
         ip saddr 3.3.3.3 meta l4proto { tcp, udp } th dport 22 log prefix "efw: " level info drop
@@ -53,7 +57,8 @@ table inet efw {
         ct status dnat ip saddr 2.2.2.2 meta l4proto udp ct original proto-dst 8080 accept
 
         # 8: icmp            *
-        ct status dnat meta l4proto { icmp, ipv6-icmp } accept
+        ct status dnat ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept
+        ct status dnat ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded } accept
 
         # 12: 3.3.3.3 -> 22 log
         ct status dnat ip saddr 3.3.3.3 meta l4proto tcp ct original proto-dst 22 log prefix "efw: " level info drop
