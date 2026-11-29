@@ -158,6 +158,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
+          # 只取发版产物；不加 pattern 会把 test job 的 coverage artifact 也发进 Release。
+          pattern: efw-*
           path: dist
           merge-multiple: true
       - name: checksums
