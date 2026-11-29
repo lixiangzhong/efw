@@ -9,13 +9,13 @@
 | `src` / `dst` | IPv4/IPv6 字面量、CIDR、`*`；`src` 还支持命名集合名 |
 | `private` | 私有源地址集合：IPv4 RFC1918（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`）+ IPv6 ULA（`fc00::/7`）；**仅单独成行**（可加 `log`） |
 | `iface` | 入口网卡名（动作块内独立规则：`accept { iface eth0 }`；dnat 块内可与其它条件组合；≤15 字符；支持尾缀 `*` 通配，如 `br-*`） |
-| `proto` | `tcp`、`udp`、`icmp`（双栈）；`tcp4`/`tcp6`/`udp4`/`udp6`/`icmp4`/`icmp6`（单栈）；省略 = 任意协议 |
+| `proto` | `tcp`、`udp`、`icmp`（双栈）；`tcp4`/`tcp6`/`udp4`/`udp6`/`icmp4`/`icmp6`（单栈）；省略 = 任意协议（`icmp*` 仅匹配 ping/mtr 诊断类型） |
 | `port` | `80`、`80-90`、`80,443` 或 `{80,443}`（等价）、`*`（省略 = 任意端口） |
 | `action` | 由块头决定：`accept`、`drop`、`reject`；块内 `log` 为修饰（log + 块动作），无单独 log |
 
 - IPv6 带端口写成 `[2001:db8::1]:443`，不带端口直接写 `2001:db8::1`。
 - 语法里的“端口”一律指**目的端口（dport）**；本语法没有源端口写法，需要时直接改 nft 产物。
-- 协议 token 独立，可放在匹配部分任意位置，每规则最多一次；`tcp`/`udp`/`icmp` 为双栈，`*-4`/`*-6` 只匹配对应地址族。
+- 协议 token 独立，可放在匹配部分任意位置，每规则最多一次；`tcp`/`udp`/`icmp` 为双栈，`*4`/`*6` 只匹配对应地址族。过滤链里的 `icmp`/`icmp4`/`icmp6` 仅匹配 ping/mtr 诊断类型（v4：`echo-request`/`echo-reply`/`destination-unreachable`/`time-exceeded`；v6 另含 `packet-too-big`），`dnat` 块内仍按协议转发。
 - 旧 `proto://` 写法已移除（会报迁移错误）。
 
 ## 文件头 priority
