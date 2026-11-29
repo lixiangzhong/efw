@@ -10,9 +10,14 @@ on:
 permissions:
   contents: read
 
+# PR 上重复推送时取消旧运行；main/tag 的运行保留，避免打断发版。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -29,13 +34,82 @@ jobs:
           fi
       - name: vet
         run: go vet ./...
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: mod-tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+      - name: shellcheck
+        run: shellcheck -S warning install.sh install_cn.sh
       - name: test
-        run: go test ./...
+        run: |
+          go test -race -shuffle=on -timeout 240s \
+            -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
+      - name: coverage
+        run: go tool cover -func=coverage.out | tail -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.out
+          if-no-files-found: error
+
+  # 交叉编译冒烟：tag 才有产物，但 PR 也要尽早发现 arm64 编译不过。
+  build-smoke:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          go build -trimpath -o /tmp/efw ./cmd/efw
+          go build -trimpath -o /tmp/efw-nft08 ./cmd/efw-nft08
+
+  # 真实内核校验：非 root 下这些测试会自行 skip，所以这里显式用 sudo 跑。
+  nft-verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: nft
+        run: |
+          set -euo pipefail
+          command -v nft >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq nftables; }
+          nft --version
+      - name: 黄金产物真实 nft -c 校验
+        run: |
+          set -euo pipefail
+          sudo env "PATH=$PATH" "EFW_REQUIRE_INTEGRATION=1" \
+            "GOCACHE=$PWD/.gocache-root" "GOMODCACHE=$(go env GOMODCACHE)" \
+            go test ./internal/compiler -run TestGoldenNftCheck -v -count=1
+      - name: 真实 nft 全链路（netns）
+        run: |
+          set -euo pipefail
+          sudo env "PATH=$PATH" "EFW_REQUIRE_INTEGRATION=1" \
+            "GOCACHE=$PWD/.gocache-root" "GOMODCACHE=$(go env GOMODCACHE)" \
+            go test ./cmd/efw -run TestApplyRealNft -v -count=1
 
   build:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
-    runs-on: ubuntu-latest
+    needs: [test, nft-verify]
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +149,7 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
