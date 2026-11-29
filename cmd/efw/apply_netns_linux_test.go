@@ -4,13 +4,16 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 )
+
+// netnsEnv 标记当前测试进程已运行在独立网络命名空间里。
+const netnsEnv = "EFW_TEST_IN_NETNS"
 
 // requireIntegration 在 CI（EFW_REQUIRE_INTEGRATION=1）里把「跳过」升级为失败，
 // 避免集成测试因为缺少权限而静默不跑、CI 却显示绿灯。
@@ -22,11 +25,45 @@ func requireIntegration(t *testing.T, format string, args ...any) {
 	t.Skipf(format, args...)
 }
 
+// rerunInNetns 用 `unshare -n` 重新执行本测试二进制，让整个进程连同所有子进程
+// 都落在新 netns 里。
+//
+// 不能直接在测试进程里 syscall.Unshare(CLONE_NEWNET)：unshare(2) 对 netns 只作用于
+// 调用线程，而 Go 运行时会把 goroutine 调度到任意线程上，子进程也可能从别的线程
+// fork——于是 nft / hook 会随机落回宿主命名空间（CI 上的表现是同一 commit 时绿时红）。
+func rerunInNetns(t *testing.T) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("定位测试二进制失败: %v", err)
+	}
+	unshare, err := exec.LookPath("unshare")
+	if err != nil {
+		requireIntegration(t, "未找到 unshare 命令（util-linux），无法隔离网络命名空间")
+	}
+	args := []string{"-n", exe, "-test.run", "^TestApplyRealNft$"}
+	if testing.Verbose() {
+		args = append(args, "-test.v")
+	}
+	cmd := exec.Command(unshare, args...)
+	cmd.Env = append(os.Environ(), netnsEnv+"=1")
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	runErr := cmd.Run()
+	if runErr == nil {
+		return
+	}
+	var exitErr *exec.ExitError
+	if errors.As(runErr, &exitErr) {
+		t.Fatalf("netns 内的集成测试失败（exit=%d）", exitErr.ExitCode())
+	}
+	requireIntegration(t, "无法在独立 netns 里重跑测试：%v", runErr)
+}
+
 // TestApplyRealNft 在独立网络命名空间里用真实 nft 跑 apply 全链路：
 // nft -c 校验 → pre-apply（此时表还不存在）→ nft -f 原子应用 → post-apply（表已存在），
 // 再验证二次 apply 覆盖与 --no-hooks。
 //
-// 需要 root（CAP_SYS_ADMIN 建 netns + CAP_NET_ADMIN 操作 nftables）与 nft 命令；
+// 需要 root（CAP_SYS_ADMIN 建 netns + CAP_NET_ADMIN 操作 nftables）、nft 与 unshare；
 // 不满足时跳过。本机跑法：sudo -E go test ./cmd/efw -run TestApplyRealNft -v
 func TestApplyRealNft(t *testing.T) {
 	if os.Geteuid() != 0 {
@@ -35,9 +72,9 @@ func TestApplyRealNft(t *testing.T) {
 	if _, err := exec.LookPath("nft"); err != nil {
 		requireIntegration(t, "未找到 nft 命令，跳过真实内核集成测试")
 	}
-	// 独立 netns：规则只影响本进程及子进程，不碰宿主的网络与既有规则。
-	if err := syscall.Unshare(syscall.CLONE_NEWNET); err != nil {
-		requireIntegration(t, "无法创建网络命名空间（需要 CAP_SYS_ADMIN）：%v", err)
+	if os.Getenv(netnsEnv) == "" {
+		rerunInNetns(t)
+		return
 	}
 	t.Cleanup(func() { _ = exec.Command("nft", "delete", "table", "inet", "efw").Run() })
 
