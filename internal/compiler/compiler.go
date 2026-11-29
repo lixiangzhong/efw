@@ -13,7 +13,7 @@ import (
 )
 
 // Version 是产物头与 --version 使用的版本号。
-var Version = "1.8.0"
+var Version = "1.9.0"
 
 // Options 是编译与产物头所需的全部参数。
 type Options struct {
