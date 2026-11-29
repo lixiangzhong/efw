@@ -138,7 +138,7 @@ func renderChain(b *strings.Builder, f *ir.File, plan optimize.Plan, opts Option
 		fmt.Fprintf(b, "%s# auto: IPv6 基础设施（NDP / MLD / ICMPv6 错误，含 PMTUD）\n", indentChain)
 		fmt.Fprintf(b, "%sip6 nexthdr ipv6-icmp icmpv6 type { %s } accept\n\n", indentChain, v6BootstrapTypes)
 		fmt.Fprintf(b, "%s# auto: DHCPv6\n", indentChain)
-		fmt.Fprintf(b, "%sudp dport { 546, 547 } accept\n\n", indentChain)
+		fmt.Fprintf(b, "%sip6 saddr fe80::/10 udp sport 547 udp dport 546 accept\n\n", indentChain)
 	}
 
 	for i, rule := range plan.Rules {

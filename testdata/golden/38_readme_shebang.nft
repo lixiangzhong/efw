@@ -17,7 +17,7 @@ table inet efw {
         ip6 nexthdr ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, mld-listener-query } accept
 
         # auto: DHCPv6
-        udp dport { 546, 547 } accept
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
 
         # 4: 1.1.4.0/24 -> 22
         ip saddr 1.1.4.0/24 meta l4proto { tcp, udp } th dport 22 accept

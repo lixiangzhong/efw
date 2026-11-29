@@ -77,3 +77,19 @@ func TestForwardDNAT(t *testing.T) {
 		}
 	}
 }
+
+// TestV6BootstrapDHCPv6 nft 0.8 产物的 v6-bootstrap DHCPv6 同样收紧为链路本地客户端接收。
+func TestV6BootstrapDHCPv6(t *testing.T) {
+	out, _, err := legacy.Compile([]byte("accept { 1.1.1.1 -> 80 }\ndrop\n"), testOptions("test.acl"))
+	if err != nil {
+		t.Fatalf("编译失败: %v", err)
+	}
+	text := string(out)
+	const want = "ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept"
+	if !strings.Contains(text, want) {
+		t.Fatalf("缺少收紧后的 DHCPv6 规则 %q:\n%s", want, text)
+	}
+	if strings.Contains(text, "udp dport { 546, 547 }") {
+		t.Fatalf("不应再无限定放行 546/547:\n%s", text)
+	}
+}
