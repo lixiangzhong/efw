@@ -13,9 +13,6 @@ table inet efw {
         # auto: 已建立连接放行
         ct state established,related accept
 
-        # auto: 丢弃无效状态连接
-        ct state invalid drop
-
         # 3: accept { 1.1.1.1 -> udp *:* }
         ip saddr 1.1.1.1 meta l4proto udp accept
 

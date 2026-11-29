@@ -25,9 +25,6 @@ table inet efw {
         # auto: 已建立连接放行
         ct state established,related accept
 
-        # auto: 丢弃无效状态连接
-        ct state invalid drop
-
         # 3: accept { 1.1.1.1 -> 80,443 }
         ip saddr 1.1.1.1 tcp dport { 80, 443 } accept
         ip saddr 1.1.1.1 udp dport { 80, 443 } accept

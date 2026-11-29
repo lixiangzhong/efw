@@ -132,10 +132,6 @@ func renderChain(b *strings.Builder, f *ir.File, plan optimize.Plan, opts Option
 	if f.Established {
 		fmt.Fprintf(b, "%s# auto: 已建立连接放行\n", indentChain)
 		fmt.Fprintf(b, "%sct state established,related accept\n\n", indentChain)
-		if !forward && f.FallbackDeny() {
-			fmt.Fprintf(b, "%s# auto: 丢弃无效状态连接\n", indentChain)
-			fmt.Fprintf(b, "%sct state invalid drop\n\n", indentChain)
-		}
 	}
 	if !forward && f.V6Bootstrap && f.FallbackDeny() {
 		fmt.Fprintf(b, "%s# auto: IPv6 基础设施（NDP / MLD / ICMPv6 错误，含 PMTUD）\n", indentChain)

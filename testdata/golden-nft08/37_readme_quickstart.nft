@@ -19,9 +19,6 @@ table inet efw {
         # auto: 已建立连接放行
         ct state established,related accept
 
-        # auto: 丢弃无效状态连接
-        ct state invalid drop
-
         # 5: tcp 1.1.4.0/24 -> 80
         # 6: tcp 1.1.4.0/24 -> 443
         ip saddr 1.1.4.0/24 tcp dport @s_svc_f27d64ea accept

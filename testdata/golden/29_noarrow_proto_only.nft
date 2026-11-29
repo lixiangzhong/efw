@@ -13,9 +13,6 @@ table inet efw {
         # auto: 已建立连接放行
         ct state established,related accept
 
-        # auto: 丢弃无效状态连接
-        ct state invalid drop
-
         # 5: tcp4
         meta nfproto ipv4 meta l4proto tcp accept
 

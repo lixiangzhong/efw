@@ -94,46 +94,6 @@ func TestV6BootstrapDHCPv6(t *testing.T) {
 	}
 }
 
-// TestInvalidStateDrop 验证 nft 0.8 产物仅在 input 链、established auto 且拒绝兜底下注入 ct state invalid drop。
-func TestInvalidStateDrop(t *testing.T) {
-	out, _, err := legacy.Compile([]byte("accept { 1.1.1.1 -> 80 }\ndrop\n"), testOptions("test.acl"))
-	if err != nil {
-		t.Fatalf("编译失败: %v", err)
-	}
-	text := string(out)
-	input := text
-	if end := strings.Index(text, "chain forward"); end >= 0 {
-		input = text[:end]
-	}
-	estIdx := strings.Index(input, "ct state established,related accept")
-	invIdx := strings.Index(input, "ct state invalid drop")
-	v6Idx := strings.Index(input, "# auto: IPv6 基础设施")
-	if estIdx < 0 || invIdx < 0 || v6Idx < 0 || !(estIdx < invIdx && invIdx < v6Idx) {
-		t.Fatalf("input 链缺少或错位 ct state invalid drop:\n%s", input)
-	}
-	if end := strings.Index(text, "chain forward"); end >= 0 && strings.Contains(text[end:], "ct state invalid drop") {
-		t.Fatalf("forward 链不应注入 ct state invalid drop:\n%s", text[end:])
-	}
-
-	for _, tc := range []struct {
-		name string
-		src  string
-	}{
-		{"established_off", "established off\naccept { 1.1.1.1 -> 80 }\ndrop\n"},
-		{"fallback_accept", "drop { 2.2.2.2 -> 22 }\naccept\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			out, _, err := legacy.Compile([]byte(tc.src), testOptions("test.acl"))
-			if err != nil {
-				t.Fatalf("编译失败: %v", err)
-			}
-			if strings.Contains(string(out), "ct state invalid drop") {
-				t.Fatalf("%s 下不应注入 ct state invalid drop:\n%s", tc.name, out)
-			}
-		})
-	}
-}
-
 // TestICMPDiagnosticTypes 验证 nft 0.8 产物对 icmp/icmp4/icmp6 同样收紧为 ping/mtr 诊断类型集合。
 func TestICMPDiagnosticTypes(t *testing.T) {
 	const (
