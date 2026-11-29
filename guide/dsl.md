@@ -182,3 +182,30 @@ dnat {
 - `--chain prerouting` 被禁用（与内置链冲突）；`efw-nft08` 出现 dnat 直接报 E102（0.8 没有 inet 族 NAT）。
 - 需要内核 ≥ 5.2。`redirect` 会改写目的地址：服务需要原目的信息时用 `IP_RECVORIGDSTADDR` 取回；透明代理场景应评估 TPROXY 而不是 dnat。
 - prerouting 链 priority 是 `dstnat + 1`，排在 iptables/Docker 的 `dstnat`(-100) 之后，不会抢容器已发布端口。
+
+## pre-apply / post-apply（apply 前后置命令）
+
+顶层钩子块 `pre-apply { ... }` 与 `post-apply { ... }` 用于在 `efw apply` 应用规则之前和之后按顺序执行 shell 命令（`compile`、`-c/--check`、`format` 绝不执行）：
+
+```text
+pre-apply {
+    sysctl -w net.ipv4.ip_forward=1
+    conntrack -D -s 1.2.3.4 || true
+}
+
+accept {
+    1.1.1.1 -> 22
+}
+drop
+
+post-apply { nft list table inet efw > /etc/nftables.d/efw.nft }
+```
+
+- 支持多行块与单行块，可写多个块（按书写顺序拼接），可放在文件头指令之后的任意位置（包括兜底之后）。
+- 多行块内空行与整行 `#` 注释忽略，独占一行的 `}` 闭合块；每行按原始命令通过 `/bin/sh -c` 逐行执行（行内 `#` 与 `{}` 原样保留，`efw format` 仅调整缩进）。
+- **每行是独立的 shell 进程**：不支持 heredoc、`if…fi`、`for…done`、行尾反斜杠续行等多行结构，需要时请写成单行（如 `sh -c '...'` 或外部脚本）。
+- 单行块 `post-apply { <命令> }` 以「其后仅剩空白或 `#` 注释的第一个 `}`」定界：命令里的 `}`（如 `awk '{print $1}'`）照常保留，块尾注释里的 `}` 不会被并进命令。
+- 执行顺序：`nft -c` 预校验 → 逐行 `pre-apply` → `nft -f` 原子应用 → 逐行 `post-apply`。
+- 失败策略（fail-fast）：任一条非 0 退出立即中止并返回 `E104`（退出码 2，含行号）；`pre-apply` 失败时不应用规则，可容忍失败请显式写 `|| true`；`post-apply` 失败时提示「防火墙规则已生效」。
+- 其它运行时约定：钩子的 stdout/stderr 只在失败时回显（成功时丢弃）；`pre-apply` 部分成功后的副作用**不会**回滚；工作目录为调用者家目录（root 下通常 `/root`）；`apply --no-hooks` 可临时跳过全部钩子。
+- 安全提示：包含钩子块的 ACL 在 `efw apply`（root）下会直接执行其中命令，请确保 ACL 文件与所在目录仅 root 可写。

@@ -137,6 +137,8 @@ private                            # 独立一行：私有源地址（RFC1918 + 
 NAME { <IP|CIDR> ... }             # 命名集合：v4/v6 可混写，产物拆成 NAME_v4/NAME_v6（仅作源地址）
 masquerade { <出接口> | <源地址> -> <出接口> }   # 出站源 NAT（内核 ≥5.2）
 dnat { <匹配> -> <端口|地址:端口> }              # 入站目的 NAT：本机重定向 / 跨机端口转发（内核 ≥5.2）
+pre-apply { <shell 命令> }                       # 仅 efw apply：校验通过后、应用规则前逐行 /bin/sh -c 执行
+post-apply { <shell 命令> }                      # 仅 efw apply：应用规则生效后逐行 /bin/sh -c 执行
 # <规则> = [proto] src [proto] -> [dst] [port]    # proto 可出现在匹配部分任意位置
 ```
 

@@ -158,6 +158,16 @@ chain prerouting {
 - 只影响新连接：已有 conntrack 条目保持原映射，验证要用新五元组。
 - `--chain prerouting` 被禁用（与内置链冲突）；没有 `dnat` 块时不生成该链。
 
+## 前后置钩子（pre-apply / post-apply）
+
+`efw apply` 与 `efw-nft08 apply` 在 `nft -c` 校验通过后按顺序通过 `/bin/sh -c` 逐行执行 `pre-apply`、原子应用规则（`nft -f`）、再逐行执行 `post-apply`（`compile` / `-c` / `format` 不执行）：
+
+- **严格中止（fail-fast）**：`pre-apply` 任一条失败立即中止且不应用规则（旧表保持不变）；`post-apply` 失败时中止后续命令并报 `E104`（提示「防火墙规则已生效」）。允许失败的命令请显式写 `|| true`。
+- **表存在重探测**：若执行过 `pre-apply`，`nft -f` 前会重新探测目标 table 是否存在，兼容前置命令新建或删除表的情况。
+- **应急跳过**：`efw apply --no-hooks` / `efw-nft08 apply --no-hooks` 跳过全部钩子、只下发规则。钩子失败会让规则整体无法下发（旧规则继续生效，首次部署则等于未下发任何规则），排障或紧急恢复时用它兜底。
+- **执行环境**：钩子工作目录固定为调用者家目录（root 下通常 `/root`，取不到时 `/`），因此相对路径请改用绝对路径；环境变量与 `PATH` 继承调用方（`sudo` 的 `secure_path` 会影响 `sysctl`/`conntrack` 等命令是否可用）。
+- **权限边界**：`apply` 具备 root / `CAP_NET_ADMIN` 权限，仅对受信任、权限受控（如 `0600` / `0644` 且属主 root）的 ACL 文件使用钩子块。
+
 ## Podman 说明
 
 Podman 与 Docker 的差异集中在网络后端，对 efw 的影响只有网桥名字和发布端口的路径：
