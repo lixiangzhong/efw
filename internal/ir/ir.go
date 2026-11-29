@@ -263,6 +263,18 @@ func (s NamedSet) Family() Family {
 	}
 }
 
+// HookCmd 是 pre-apply / post-apply 块内的一条待执行命令（仅 apply 执行）。
+type HookCmd struct {
+	Line    int
+	Command string
+}
+
+// Hooks 汇总一次 apply 的前后置命令列表。
+type Hooks struct {
+	PreApply  []HookCmd
+	PostApply []HookCmd
+}
+
 // File 是解析后的完整 DSL 文件。
 type File struct {
 	Established bool // true = auto
@@ -274,6 +286,16 @@ type File struct {
 	Masquerades []Masquerade
 	Dnats       []Dnat
 	Sets        []NamedSet
+	PreApply    []HookCmd
+	PostApply   []HookCmd
+}
+
+// Hooks 返回该文件的 apply 前后置钩子命令列表。
+func (f *File) Hooks() Hooks {
+	return Hooks{
+		PreApply:  f.PreApply,
+		PostApply: f.PostApply,
+	}
 }
 
 // PriorityDefault 是 input 与 forward 链的默认 priority（可由 --priority 或 ACL 指令覆盖）。

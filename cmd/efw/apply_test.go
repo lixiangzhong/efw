@@ -108,7 +108,7 @@ func TestApplyCreateAndOverwrite(t *testing.T) {
 	})
 
 	t.Run("已存在则覆盖", func(t *testing.T) {
-		nft := newFakeNft(t)
+		newFakeNft(t)
 		t.Setenv("FAKE_NFT_EXISTS", "1")
 		var stdout, stderr bytes.Buffer
 		exit := run([]string{"apply", aclPath}, strings.NewReader(""), &stdout, &stderr)
@@ -129,7 +129,6 @@ func TestApplyCreateAndOverwrite(t *testing.T) {
 		if strings.Count(applyIn, "table inet efw {") != 1 {
 			t.Fatalf("apply 输入应只有一份 table 定义:\n%s", applyIn)
 		}
-		_ = nft
 	})
 }
 
@@ -215,4 +214,253 @@ func TestApplyFromStdinAndFileFlag(t *testing.T) {
 			t.Fatalf("exit=%d stderr:\n%s", exit, stderr.String())
 		}
 	})
+}
+
+// TestApplyHooksLifecycle 验证 pre-apply / post-apply 的执行顺序、fail-fast、|| true 与非 apply 模式隔离。
+func TestApplyHooksLifecycle(t *testing.T) {
+	t.Run("完整执行顺序", func(t *testing.T) {
+		nft := newFakeNft(t)
+		t.Setenv("FAKE_NFT_EXISTS", "0")
+		tracePath := filepath.Join(t.TempDir(), "trace.log")
+		t.Setenv("HOOK_TRACE", tracePath)
+
+		// fake nft 同时把 -c 与 -f 记录到 HOOK_TRACE，验证精确顺序：
+		// nft -c → pre-apply(1,2) → nft -f → post-apply(1,2)
+		hookNft := `#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_NFT_LOG"
+if [ "$1" = "list" ]; then exit 0; fi
+if [ "$1" = "-c" ]; then cat >/dev/null; printf 'nft-check\n' >> "$HOOK_TRACE"; exit 0; fi
+if [ "$1" = "-f" ]; then cat >"${FAKE_NFT_APPLY_IN:?}"; printf 'nft-apply\n' >> "$HOOK_TRACE"; exit 0; fi
+exit 0
+`
+		if err := os.WriteFile(filepath.Join(nft.dir, "nft"), []byte(hookNft), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		src := `ipv6 off
+pre-apply {
+    printf 'pre-1\n' >> "$HOOK_TRACE"
+    printf 'pre-2\n' >> "$HOOK_TRACE"
+}
+accept { 1.1.1.1 -> 80 }
+drop
+post-apply { printf 'post-1\n' >> "$HOOK_TRACE" }
+post-apply {
+    printf 'post-2\n' >> "$HOOK_TRACE"
+}
+`
+		aclPath := writeACL(t, src)
+		var stdout, stderr bytes.Buffer
+		exit := run([]string{"apply", aclPath}, strings.NewReader(""), &stdout, &stderr)
+		if exit != 0 {
+			t.Fatalf("exit=%d stderr:\n%s", exit, stderr.String())
+		}
+		got := readFileOrEmpty(t, tracePath)
+		want := "nft-check\npre-1\npre-2\nnft-apply\npost-1\npost-2\n"
+		if got != want {
+			t.Fatalf("执行顺序不符\n--- got ---\n%s--- want ---\n%s", got, want)
+		}
+		// 执行过 pre-apply 必须重新探测 table：首次探测 + 前置命令后的重探测。
+		if calls := readFileOrEmpty(t, os.Getenv("FAKE_NFT_LOG")); strings.Count(calls, "list tables") != 2 {
+			t.Fatalf("pre-apply 后应重探测 table，实际 nft 调用:\n%s", calls)
+		}
+	})
+
+	t.Run("nft -c 失败时不执行 pre-apply", func(t *testing.T) {
+		newFakeNft(t)
+		t.Setenv("FAKE_NFT_CHECK_EXIT", "1")
+		marker := filepath.Join(t.TempDir(), "ran")
+		t.Setenv("HOOK_MARKER", marker)
+
+		aclPath := writeACL(t, "ipv6 off\npre-apply { touch \"$HOOK_MARKER\" }\naccept { 1.1.1.1 -> 80 }\ndrop\n")
+		var stdout, stderr bytes.Buffer
+		exit := run([]string{"apply", aclPath}, strings.NewReader(""), &stdout, &stderr)
+		if exit != 2 || !strings.Contains(stderr.String(), "E104") {
+			t.Fatalf("exit=%d stderr:\n%s", exit, stderr.String())
+		}
+		if _, err := os.Stat(marker); !os.IsNotExist(err) {
+			t.Fatal("nft -c 失败时不应执行 pre-apply")
+		}
+	})
+
+	t.Run("pre-apply 失败中止且不应用规则", func(t *testing.T) {
+		newFakeNft(t)
+		tracePath := filepath.Join(t.TempDir(), "trace.log")
+		t.Setenv("HOOK_TRACE", tracePath)
+
+		src := `ipv6 off
+pre-apply {
+    printf 'pre-1\n' >> "$HOOK_TRACE"
+    echo "pre boom" >&2; exit 7
+    printf 'pre-3\n' >> "$HOOK_TRACE"
+}
+accept { 1.1.1.1 -> 80 }
+drop
+post-apply { printf 'post-1\n' >> "$HOOK_TRACE" }
+`
+		aclPath := writeACL(t, src)
+		var stdout, stderr bytes.Buffer
+		exit := run([]string{"apply", aclPath}, strings.NewReader(""), &stdout, &stderr)
+		if exit != 2 {
+			t.Fatalf("期望 exit 2，实际 %d\nstderr:\n%s", exit, stderr.String())
+		}
+		errText := stderr.String()
+		if !strings.Contains(errText, aclPath+":4:") || !strings.Contains(errText, "E104") ||
+			!strings.Contains(errText, "pre-apply") || !strings.Contains(errText, "pre boom") {
+			t.Fatalf("错误信息缺少行号或详情:\n%s", errText)
+		}
+		if got := readFileOrEmpty(t, tracePath); got != "pre-1\n" {
+			t.Fatalf("pre-apply 失败后不应继续执行，实际 trace:\n%s", got)
+		}
+		if _, err := os.Stat(os.Getenv("FAKE_NFT_APPLY_IN")); !os.IsNotExist(err) {
+			t.Fatal("pre-apply 失败时不应调用 nft -f 应用规则")
+		}
+	})
+
+	t.Run("nft -f 失败时不执行 post-apply", func(t *testing.T) {
+		newFakeNft(t)
+		t.Setenv("FAKE_NFT_APPLY_EXIT", "1")
+		marker := filepath.Join(t.TempDir(), "post-ran")
+		t.Setenv("HOOK_MARKER", marker)
+
+		aclPath := writeACL(t, "ipv6 off\naccept { 1.1.1.1 -> 80 }\ndrop\npost-apply { touch \"$HOOK_MARKER\" }\n")
+		var stdout, stderr bytes.Buffer
+		exit := run([]string{"apply", aclPath}, strings.NewReader(""), &stdout, &stderr)
+		if exit != 2 || !strings.Contains(stderr.String(), "E104") {
+			t.Fatalf("exit=%d stderr:\n%s", exit, stderr.String())
+		}
+		if _, err := os.Stat(marker); !os.IsNotExist(err) {
+			t.Fatal("nft -f 失败时不应执行 post-apply")
+		}
+	})
+
+	t.Run("post-apply 失败中止后续命令并提示规则已生效", func(t *testing.T) {
+		newFakeNft(t)
+		tracePath := filepath.Join(t.TempDir(), "trace.log")
+		t.Setenv("HOOK_TRACE", tracePath)
+
+		src := `ipv6 off
+accept { 1.1.1.1 -> 80 }
+drop
+post-apply {
+    echo "post boom" >&2; exit 3
+    printf 'post-2\n' >> "$HOOK_TRACE"
+}
+`
+		aclPath := writeACL(t, src)
+		var stdout, stderr bytes.Buffer
+		exit := run([]string{"apply", aclPath}, strings.NewReader(""), &stdout, &stderr)
+		if exit != 2 {
+			t.Fatalf("期望 exit 2，实际 %d\nstderr:\n%s", exit, stderr.String())
+		}
+		errText := stderr.String()
+		if !strings.Contains(errText, aclPath+":5:") || !strings.Contains(errText, "E104") ||
+			!strings.Contains(errText, "防火墙规则已生效") || !strings.Contains(errText, "post boom") {
+			t.Fatalf("错误信息不符:\n%s", errText)
+		}
+		if got := readFileOrEmpty(t, tracePath); got != "" {
+			t.Fatalf("post-apply 失败后不应执行后续命令:\n%s", got)
+		}
+	})
+
+	t.Run("|| true 可容忍失败并继续", func(t *testing.T) {
+		newFakeNft(t)
+		tracePath := filepath.Join(t.TempDir(), "trace.log")
+		t.Setenv("HOOK_TRACE", tracePath)
+
+		src := `ipv6 off
+pre-apply {
+    false || true
+    printf 'pre-ok\n' >> "$HOOK_TRACE"
+}
+accept { 1.1.1.1 -> 80 }
+drop
+post-apply {
+    false || true
+    printf 'post-ok\n' >> "$HOOK_TRACE"
+}
+`
+		aclPath := writeACL(t, src)
+		var stdout, stderr bytes.Buffer
+		exit := run([]string{"apply", aclPath}, strings.NewReader(""), &stdout, &stderr)
+		if exit != 0 {
+			t.Fatalf("exit=%d stderr:\n%s", exit, stderr.String())
+		}
+		if got := readFileOrEmpty(t, tracePath); got != "pre-ok\npost-ok\n" {
+			t.Fatalf("trace 不符:\n%s", got)
+		}
+	})
+
+	t.Run("compile 与 -c 不执行钩子", func(t *testing.T) {
+		marker := filepath.Join(t.TempDir(), "should-not-exist")
+		t.Setenv("HOOK_MARKER", marker)
+		aclPath := writeACL(t, `ipv6 off
+pre-apply { touch "$HOOK_MARKER" }
+accept { 1.1.1.1 -> 80 }
+drop
+post-apply { touch "$HOOK_MARKER" }
+`)
+		for _, args := range [][]string{{"compile", aclPath}, {"-c", aclPath}} {
+			var stdout, stderr bytes.Buffer
+			if exit := run(args, strings.NewReader(""), &stdout, &stderr); exit != 0 {
+				t.Fatalf("%v 失败: exit=%d stderr:\n%s", args, exit, stderr.String())
+			}
+		}
+		if _, err := os.Stat(marker); !os.IsNotExist(err) {
+			t.Fatal("compile / -c 不得执行 pre-apply/post-apply")
+		}
+	})
+}
+
+// TestApplyNoHooksFlag --no-hooks 只作用于 apply：跳过 pre-apply / post-apply，规则照常应用。
+func TestApplyNoHooksFlag(t *testing.T) {
+	newFakeNft(t)
+	tracePath := filepath.Join(t.TempDir(), "hooks.log")
+	t.Setenv("HOOK_TRACE", tracePath)
+
+	src := `ipv6 off
+pre-apply { printf 'pre\n' >> "$HOOK_TRACE" }
+accept { 1.1.1.1 -> 80 }
+drop
+post-apply { printf 'post\n' >> "$HOOK_TRACE" }
+`
+	aclPath := writeACL(t, src)
+	var stdout, stderr bytes.Buffer
+	exit := run([]string{"apply", "--no-hooks", aclPath}, strings.NewReader(""), &stdout, &stderr)
+	if exit != 0 {
+		t.Fatalf("退出码 = %d, stderr:\n%s", exit, stderr.String())
+	}
+	if got := readFileOrEmpty(t, tracePath); got != "" {
+		t.Fatalf("--no-hooks 不应执行任何钩子，实际 trace:\n%s", got)
+	}
+	if _, err := os.Stat(os.Getenv("FAKE_NFT_APPLY_IN")); err != nil {
+		t.Fatalf("--no-hooks 仍应把规则交给 nft -f：%v", err)
+	}
+}
+
+// TestApplyHookWorkingDir 钩子工作目录固定为调用者家目录，
+// 保证 root 下相对路径不随调用方式（cd 到哪、开机 cwd=/）漂移。
+func TestApplyHookWorkingDir(t *testing.T) {
+	newFakeNft(t)
+	homeDir := t.TempDir()
+	t.Setenv("HOME", homeDir)
+	want, err := filepath.EvalSymlinks(homeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracePath := filepath.Join(t.TempDir(), "cwd.log")
+	t.Setenv("HOOK_TRACE", tracePath)
+
+	aclPath := writeACL(t, `ipv6 off
+accept { 1.1.1.1 -> 80 }
+drop
+post-apply { pwd -P >> "$HOOK_TRACE" }
+`)
+	var stdout, stderr bytes.Buffer
+	if exit := run([]string{"apply", aclPath}, strings.NewReader(""), &stdout, &stderr); exit != 0 {
+		t.Fatalf("退出码 = %d, stderr:\n%s", exit, stderr.String())
+	}
+	if got := strings.TrimSpace(readFileOrEmpty(t, tracePath)); got != want {
+		t.Fatalf("钩子工作目录 = %q, want %q", got, want)
+	}
 }

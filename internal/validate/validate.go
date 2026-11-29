@@ -17,7 +17,7 @@ var reservedSetNames = map[string]struct{}{
 	"table": {}, "chain": {}, "type": {}, "hook": {}, "priority": {},
 	"policy": {}, "elements": {}, "flags": {}, "interval": {},
 	"input": {}, "postrouting": {}, "private4": {}, "private6": {},
-	"dnat": {}, "prerouting": {},
+	"dnat": {}, "prerouting": {}, "pre-apply": {}, "post-apply": {},
 }
 
 // resolveSets 校验命名集合定义、解析引用并把地址族回填到规则上；

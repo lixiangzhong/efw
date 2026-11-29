@@ -6,6 +6,7 @@ import (
 
 	"github.com/lixiangzhong/efw/internal/emit"
 	"github.com/lixiangzhong/efw/internal/errs"
+	"github.com/lixiangzhong/efw/internal/ir"
 	"github.com/lixiangzhong/efw/internal/optimize"
 	"github.com/lixiangzhong/efw/internal/parser"
 	"github.com/lixiangzhong/efw/internal/validate"
@@ -29,17 +30,33 @@ type Options struct {
 	Now         time.Time
 }
 
+// Result 是完整编译结果（含产物、告警与 apply 钩子）。
+type Result struct {
+	Ruleset  []byte
+	Warnings []errs.Warning
+	Hooks    ir.Hooks
+}
+
 // Compile 把 DSL 文本编译为完整 nftables ruleset。
 // 成功时返回产物与告警；失败时返回 errs.Errors（含逐条定位）。
 func Compile(src []byte, opts Options) ([]byte, []errs.Warning, error) {
+	res, err := CompileFull(src, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return res.Ruleset, res.Warnings, nil
+}
+
+// CompileFull 编译 DSL 文本并返回产物、告警与 apply 前后置钩子。
+func CompileFull(src []byte, opts Options) (Result, error) {
 	file, parseErrs := parser.Parse(opts.Source, src)
 	if len(parseErrs) > 0 {
-		return nil, nil, parseErrs
+		return Result{}, parseErrs
 	}
 
 	problems, warns := validate.Check(file, opts.Source)
 	if len(problems) > 0 {
-		return nil, nil, problems
+		return Result{}, problems
 	}
 
 	unreachable := make(map[int]bool)
@@ -62,5 +79,5 @@ func Compile(src []byte, opts Options) ([]byte, []errs.Warning, error) {
 		Now:              opts.Now,
 		UnreachableLines: unreachable,
 	})
-	return out, warns, nil
+	return Result{Ruleset: out, Warnings: warns, Hooks: file.Hooks()}, nil
 }

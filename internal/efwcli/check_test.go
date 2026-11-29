@@ -7,7 +7,6 @@ import (
 
 	"github.com/lixiangzhong/efw/internal/compiler"
 	"github.com/lixiangzhong/efw/internal/efwcli"
-	"github.com/lixiangzhong/efw/internal/errs"
 )
 
 // runCheckCLI 执行一次带真实编译器的 CLI（-c 需要 Compiler；format 用例不需要）。
@@ -19,8 +18,8 @@ func runCheckCLI(t *testing.T, args []string, stdin string) (int, string, string
 	return code, stdout.String(), stderr.String()
 }
 
-func compileForTest(src []byte, opts efwcli.Options) ([]byte, []errs.Warning, error) {
-	return compiler.Compile(src, compiler.Options{
+func compileForTest(src []byte, opts efwcli.Options) (efwcli.CompileResult, error) {
+	res, err := compiler.CompileFull(src, compiler.Options{
 		Table:     opts.Table,
 		Chain:     opts.Chain,
 		Hook:      opts.Hook,
@@ -31,6 +30,10 @@ func compileForTest(src []byte, opts efwcli.Options) ([]byte, []errs.Warning, er
 		Stamp:     opts.Stamp,
 		Now:       opts.Now,
 	})
+	if err != nil {
+		return efwcli.CompileResult{}, err
+	}
+	return efwcli.CompileResult{Ruleset: res.Ruleset, Warnings: res.Warnings, Hooks: res.Hooks}, nil
 }
 
 // TestCheckValidFile -c 校验合法文件：成功静默（stdout/stderr 都为空），exit 0。

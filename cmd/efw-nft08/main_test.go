@@ -85,3 +85,39 @@ exit 0
 		t.Fatalf("nft 调用序列不符:\n%s", calls)
 	}
 }
+
+// TestNft08ApplyWithHooks efw-nft08 apply 同样按顺序执行 pre-apply 与 post-apply。
+func TestNft08ApplyWithHooks(t *testing.T) {
+	dir := t.TempDir()
+	tracePath := filepath.Join(dir, "trace.log")
+	t.Setenv("HOOK_TRACE", tracePath)
+
+	script := `#!/bin/sh
+if [ "$1" = "list" ]; then exit 0; fi
+if [ "$1" = "-c" ]; then cat >/dev/null; printf 'nft-check\n' >> "$HOOK_TRACE"; exit 0; fi
+if [ "$1" = "-f" ]; then cat >/dev/null; printf 'nft-apply\n' >> "$HOOK_TRACE"; exit 0; fi
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(dir, "nft"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":/bin:/usr/bin")
+
+	src := `ipv6 off
+pre-apply { printf 'pre\n' >> "$HOOK_TRACE" }
+accept { 1.1.1.1 -> 80 }
+drop
+post-apply { printf 'post\n' >> "$HOOK_TRACE" }
+`
+	var stdout, stderr bytes.Buffer
+	if exit := run([]string{"apply"}, strings.NewReader(src), &stdout, &stderr); exit != 0 {
+		t.Fatalf("exit=%d stderr:\n%s", exit, stderr.String())
+	}
+	got, err := os.ReadFile(tracePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "nft-check\npre\nnft-apply\npost\n" {
+		t.Fatalf("执行顺序不符:\n%s", got)
+	}
+}

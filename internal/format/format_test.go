@@ -114,6 +114,22 @@ var formatCases = []formatCase{
 		want: "dnat {\n    iface eth0 udp 20000-50000 -> 443\n    tcp 8080 -> 10.0.0.5:8080\n}\naccept {\n    udp * -> 443\n}\ndrop\n",
 	},
 	{
+		name: "pre-apply 与 post-apply 块保留原始命令",
+		in:   "pre-apply{  # 注释\n\tsysctl -w net.ipv4.ip_forward=1\n\n\t# 块内注释\n\tsed 's#a#b#' /etc/foo > /dev/null\n}\npost-apply{awk '{print $1}' /etc/hosts > /dev/null}\npost-apply { echo \"a#b\" }  # 尾注\naccept{1.1.1.1->80}\ndrop\n",
+		want: "pre-apply {  # 注释\n    sysctl -w net.ipv4.ip_forward=1\n\n    # 块内注释\n    sed 's#a#b#' /etc/foo > /dev/null\n}\npost-apply { awk '{print $1}' /etc/hosts > /dev/null }\npost-apply { echo \"a#b\" }  # 尾注\naccept { 1.1.1.1 -> 80 }\ndrop\n",
+	},
+	{
+		name: "单行钩子块以第一个 } 定界，尾注里的 } 不进命令",
+		in:   "post-apply { echo 1 } # }\naccept { 1.1.1.1 -> 80 }\ndrop\n",
+		want: "post-apply { echo 1 }  # }\naccept { 1.1.1.1 -> 80 }\ndrop\n",
+	},
+	{
+		// 连续空行折叠会让块内后续命令的行号前移：格式化只改空白，语义比较不能把行号算进去。
+		name: "钩子块内连续空行折叠",
+		in:   "pre-apply {\n echo 1\n\n\n echo 2\n}\ndrop\n",
+		want: "pre-apply {\n    echo 1\n\n    echo 2\n}\ndrop\n",
+	},
+	{
 		name: "混合换行与无末尾换行",
 		in:   "accept{\r\n1.1.1.1 -> 80\n}\r\ndrop",
 		want: "accept {\n    1.1.1.1 -> 80\n}\ndrop\n",
@@ -251,6 +267,15 @@ func withoutPositions(f *ir.File) *ir.File {
 	for i := range out.Dnats {
 		out.Dnats[i].Line = 0
 		out.Dnats[i].Raw = ""
+	}
+	// 钩子命令按物理行记录；空行折叠会改变行号，语义比较只保留命令内容。
+	out.PreApply = append([]ir.HookCmd(nil), f.PreApply...)
+	for i := range out.PreApply {
+		out.PreApply[i].Line = 0
+	}
+	out.PostApply = append([]ir.HookCmd(nil), f.PostApply...)
+	for i := range out.PostApply {
+		out.PostApply[i].Line = 0
 	}
 	return &out
 }

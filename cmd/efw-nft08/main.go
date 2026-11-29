@@ -7,7 +7,6 @@ import (
 
 	"github.com/lixiangzhong/efw/internal/compiler"
 	"github.com/lixiangzhong/efw/internal/efwcli"
-	"github.com/lixiangzhong/efw/internal/errs"
 	"github.com/lixiangzhong/efw/internal/legacy"
 	"github.com/lixiangzhong/efw/internal/nftexec"
 )
@@ -26,13 +25,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		Usage:    "把 ACL DSL 编译为 nft 0.8（CentOS 7）兼容的 nftables ruleset，或直接应用到内核",
 		Version:  version,
 		Compiler: compile,
-		Applier:  nftexec.Apply,
+		Applier:  nftexec.ApplyWithHooks,
 	}, args, stdin, stdout, stderr)
 }
 
 // compile 使用 nft 0.8 方言编译：数字 priority、拆分 th dport、禁用 masquerade。
-func compile(src []byte, opts efwcli.Options) ([]byte, []errs.Warning, error) {
-	return legacy.Compile(src, legacy.Options{
+func compile(src []byte, opts efwcli.Options) (efwcli.CompileResult, error) {
+	res, err := legacy.CompileFull(src, legacy.Options{
 		Table:       opts.Table,
 		Chain:       opts.Chain,
 		Hook:        opts.Hook,
@@ -44,4 +43,9 @@ func compile(src []byte, opts efwcli.Options) ([]byte, []errs.Warning, error) {
 		Stamp:       opts.Stamp,
 		Now:         opts.Now,
 	})
+	if err != nil {
+		return efwcli.CompileResult{}, err
+	}
+	// Result 与 CompileResult 字段一致：直接转换，新增字段时靠编译期报错而非静默丢失。
+	return efwcli.CompileResult(res), nil
 }

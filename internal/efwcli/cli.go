@@ -43,11 +43,18 @@ type Options struct {
 	Now         time.Time
 }
 
-// Compiler 把 DSL 源码编译为 ruleset。
-type Compiler func(src []byte, opts Options) ([]byte, []errs.Warning, error)
+// CompileResult 是一次编译的完整返回（产物、告警与 apply 钩子）。
+type CompileResult struct {
+	Ruleset  []byte
+	Warnings []errs.Warning
+	Hooks    ir.Hooks
+}
 
-// Applier 把 ruleset 原子应用到内核。
-type Applier func(ruleset []byte, table string) error
+// Compiler 把 DSL 源码编译为 ruleset 与钩子。
+type Compiler func(src []byte, opts Options) (CompileResult, error)
+
+// Applier 把 ruleset 原子应用到内核，并在两侧执行前后置钩子。
+type Applier func(ruleset []byte, table, source string, hooks ir.Hooks) error
 
 // App 描述一个 CLI 实例；Name/Usage 用于帮助文本，Compiler/Applier 决定方言与落地方式。
 type App struct {
@@ -170,6 +177,14 @@ func compileFlags() []cli.Flag {
 	}
 }
 
+// applyFlags 在编译参数之外追加 apply 专属开关。
+func applyFlags() []cli.Flag {
+	return append(compileFlags(), &cli.BoolFlag{
+		Name:  "no-hooks",
+		Usage: "跳过 ACL 里的 pre-apply / post-apply 命令（应急下发规则用）",
+	})
+}
+
 func compileCommand(app App, stdin io.Reader, stdout, stderr io.Writer) *cli.Command {
 	return &cli.Command{
 		Name:      "compile",
@@ -226,7 +241,7 @@ func applyCommand(app App, stdin io.Reader, stderr io.Writer) *cli.Command {
 		Usage:     "编译并原子应用到内核（覆盖同名 table，需 root/CAP_NET_ADMIN）",
 		UsageText: app.Name + " apply [flags] [file]",
 		ArgsUsage: "[file]",
-		Flags:     compileFlags(),
+		Flags:     applyFlags(),
 		OnUsageError: func(ctx context.Context, cmd *cli.Command, err error, isSubcommand bool) error {
 			return usageErrorf("%v", err)
 		},
@@ -236,10 +251,11 @@ func applyCommand(app App, stdin io.Reader, stderr io.Writer) *cli.Command {
 	}
 }
 
-// compileResult 是编译产物与告警。
+// compileResult 是编译产物、来源与钩子。
 type compileResult struct {
 	ruleset []byte
-	warns   []errs.Warning
+	source  string
+	hooks   ir.Hooks
 }
 
 // readSource 解析输入来源：-f/--file、唯一位置参数，否则 stdin。
@@ -277,7 +293,7 @@ func buildCompiled(app App, opts compileOptions, priority string, positional []s
 	if err != nil {
 		return compileResult{}, err
 	}
-	ruleset, warns, compileErr := app.Compiler(src, Options{
+	res, compileErr := app.Compiler(src, Options{
 		Table:       opts.table,
 		Chain:       opts.chain,
 		Hook:        strings.ToLower(opts.hook),
@@ -290,14 +306,14 @@ func buildCompiled(app App, opts compileOptions, priority string, positional []s
 		Now:         time.Now(),
 	})
 	if !opts.quiet {
-		for _, warn := range warns {
+		for _, warn := range res.Warnings {
 			fmt.Fprintln(stderr, warn.Format())
 		}
 	}
 	if compileErr != nil {
 		return compileResult{}, compileError(compileErr)
 	}
-	return compileResult{ruleset: ruleset, warns: warns}, nil
+	return compileResult{ruleset: res.Ruleset, source: source, hooks: res.Hooks}, nil
 }
 
 // compileError 把编译错误转换为退出码 1 的命令错误。
@@ -376,7 +392,11 @@ func applyAction(app App, cmd *cli.Command, positional []string, stdin io.Reader
 	if err != nil {
 		return err
 	}
-	if applyErr := app.Applier(result.ruleset, opts.table); applyErr != nil {
+	if cmd.Bool("no-hooks") {
+		// --no-hooks 只是不把钩子交给 Applier：校验与原子应用流程完全不变。
+		result.hooks = ir.Hooks{}
+	}
+	if applyErr := app.Applier(result.ruleset, opts.table, result.source, result.hooks); applyErr != nil {
 		return &commandError{code: 2, lines: []string{applyErr.Error()}}
 	}
 	return nil

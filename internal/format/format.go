@@ -4,7 +4,11 @@
 // 4 空格，单行块保持单行。输入应当是 parser 能解析的文本（由调用方先行校验）。
 package format
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/lixiangzhong/efw/internal/parser"
+)
 
 const (
 	// indentUnit 是块体每级缩进。
@@ -15,7 +19,8 @@ const (
 	setNameMaxLen = 32
 )
 
-// blockKeywords 是可作块头的关键字（大小写不敏感）。
+// blockKeywords 是可作块头的关键字（大小写不敏感）。钩子块由 parser.SplitHookLine
+// 先行识别，不在此列。
 var blockKeywords = map[string]struct{}{
 	"accept":     {},
 	"allow":      {},
@@ -30,6 +35,7 @@ var blockKeywords = map[string]struct{}{
 // 处理规则：块体缩进 4 空格、`}` 回退一级；token 之间单空格（`->` 两侧各一）；
 // 端口列表统一为 `{80, 443}`；行内注释前固定两个空格；连续空行折叠为一行；
 // 末尾空行删除并保证以单个换行结束。单行块保持单行。
+// pre-apply / post-apply 块内按原始命令行保留（不拆 token、不剥行内 `#`）。
 func Source(src []byte) []byte {
 	text := strings.TrimPrefix(string(src), "\ufeff")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
@@ -37,7 +43,45 @@ func Source(src []byte) []byte {
 	lines := make([]string, 0, 64)
 	depth := 0
 	prevBlank := false
+	inHook := false
 	for _, raw := range strings.Split(text, "\n") {
+		if inHook {
+			trimmed := strings.TrimSpace(raw)
+			switch {
+			case trimmed == "":
+				if !prevBlank {
+					lines = append(lines, "")
+					prevBlank = true
+				}
+			case strings.HasPrefix(trimmed, "#"):
+				lines = append(lines, pad(depth)+trimmed)
+				prevBlank = false
+			case trimmed == "}":
+				if depth > 0 {
+					depth--
+				}
+				inHook = false
+				lines = append(lines, pad(depth)+"}")
+				prevBlank = false
+			default:
+				lines = append(lines, pad(depth)+trimmed)
+				prevBlank = false
+			}
+			continue
+		}
+
+		// err != nil 说明块头本身不合法，由编译期 E101 拦截（CLI 先校验后格式化），
+		// 这里退回普通排版，保持 format 不产生错误的既有契约。
+		if hook, matched, err := parser.SplitHookLine(raw); matched && err == nil {
+			lines = append(lines, formatHookLine(depth, hook))
+			if !hook.Inline {
+				depth++
+				inHook = true
+			}
+			prevBlank = false
+			continue
+		}
+
 		code, comment := splitComment(raw)
 		code = strings.TrimSpace(code)
 		if code == "" {
@@ -81,6 +125,15 @@ func Source(src []byte) []byte {
 		return nil
 	}
 	return []byte(strings.Join(lines, "\n") + "\n")
+}
+
+// formatHookLine 排版一行钩子块头：多行块头统一写 `关键字 {`，单行块保持单行；
+// 块内命令原样保留（不拆 token、不剥行内 `#`），尾注释按统一两空格间距。
+func formatHookLine(depth int, hook parser.HookLine) string {
+	if hook.Inline {
+		return addComment(inlineBlockLine(depth, hook.Head, hook.Content), hook.Comment)
+	}
+	return addComment(pad(depth)+hook.Head+" {", hook.Comment)
 }
 
 // splitComment 把一行拆成代码与行内注释（`#` 到行尾）；DSL 没有字符串，

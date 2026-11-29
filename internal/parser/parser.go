@@ -45,7 +45,7 @@ var directiveNames = map[string]struct{}{
 	"priority":    {},
 }
 
-// blockKind 区分动作块、masquerade（出站源 NAT）、dnat（入站目的 NAT）块与命名集合块。
+// blockKind 区分动作块、masquerade（出站源 NAT）、dnat（入站目的 NAT）块、命名集合块与 apply 钩子块。
 type blockKind uint8
 
 const (
@@ -53,7 +53,24 @@ const (
 	blockMasquerade
 	blockDnat
 	blockSet
+	blockPreApply
+	blockPostApply
 )
+
+func (k blockKind) isHook() bool {
+	return k == blockPreApply || k == blockPostApply
+}
+
+// hookLabel 返回钩子块的规范块头名；非钩子块返回空串。
+func (k blockKind) hookLabel() string {
+	switch k {
+	case blockPreApply:
+		return hookPreApplyName
+	case blockPostApply:
+		return hookPostApplyName
+	}
+	return ""
+}
 
 // blockCtx 是当前块的上下文：动作块带 verdict，masquerade 块收集 NAT 规则，
 // 命名集合块收集地址元素（setIndex 指向 ir.File.Sets 中的条目）。
@@ -104,6 +121,23 @@ func (p *parser) run(src []byte) {
 
 func (p *parser) parseLine(lineNo int, rawLine string) {
 	line := strings.TrimSuffix(rawLine, "\r")
+	// pre-apply / post-apply 块内保留原始 shell 命令（允许行内 # 与 {}），仅识别整行 # 注释与独占 }。
+	if p.block != nil && p.block.kind.isHook() {
+		p.parseHookLine(lineNo, line)
+		return
+	}
+	if hook, ok, err := SplitHookLine(line); ok {
+		if err != nil {
+			p.syntaxErr(lineNo, "%s", err)
+			return
+		}
+		if hook.Inline {
+			p.parseInlineHook(lineNo, hookKind(hook.Head), hook.Content)
+		} else {
+			p.openHookBlock(lineNo, hookKind(hook.Head))
+		}
+		return
+	}
 	if idx := strings.IndexByte(line, '#'); idx >= 0 {
 		line = line[:idx]
 	}
@@ -426,11 +460,65 @@ func (p *parser) closeBlock(lineNo int) {
 			p.syntaxErr(p.block.line, "masquerade 块内至少需要一条规则")
 		case blockDnat:
 			p.syntaxErr(p.block.line, "dnat 块内至少需要一条规则")
+		case blockPreApply, blockPostApply:
+			p.syntaxErr(p.block.line, "%s 块内至少需要一条命令", p.block.kind.hookLabel())
 		default:
 			p.syntaxErr(p.block.line, "块内至少需要一条规则")
 		}
 	}
 	p.block = nil
+}
+
+// hookKind 把已通过 SplitHookLine 校验的块头映射为块种类。
+func hookKind(head string) blockKind {
+	if strings.EqualFold(head, hookPostApplyName) {
+		return blockPostApply
+	}
+	return blockPreApply
+}
+
+func (p *parser) openHookBlock(lineNo int, kind blockKind) {
+	if p.block != nil {
+		p.syntaxErr(lineNo, "%s 不能嵌套在其他块内", kind.hookLabel())
+		return
+	}
+	p.rulesStarted = true
+	p.block = &blockCtx{kind: kind, line: lineNo}
+}
+
+func (p *parser) parseInlineHook(lineNo int, kind blockKind, content string) {
+	if p.block != nil {
+		p.syntaxErr(lineNo, "%s 不能嵌套在其他块内", kind.hookLabel())
+		return
+	}
+	if content == "" {
+		p.syntaxErr(lineNo, "%s 块内至少需要一条命令", kind.hookLabel())
+		return
+	}
+	p.rulesStarted = true
+	p.appendHookCmd(kind, lineNo, content)
+}
+
+func (p *parser) parseHookLine(lineNo int, line string) {
+	trimmed := strings.TrimSpace(line)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		return
+	}
+	if trimmed == "}" {
+		p.closeBlock(lineNo)
+		return
+	}
+	p.appendHookCmd(p.block.kind, lineNo, trimmed)
+	p.block.rules++
+}
+
+func (p *parser) appendHookCmd(kind blockKind, lineNo int, cmd string) {
+	entry := ir.HookCmd{Line: lineNo, Command: cmd}
+	if kind == blockPostApply {
+		p.file.PostApply = append(p.file.PostApply, entry)
+		return
+	}
+	p.file.PreApply = append(p.file.PreApply, entry)
 }
 
 func (p *parser) parseTopLine(lineNo int, rawLine, text string) {
@@ -470,6 +558,8 @@ func (p *parser) parseTopLine(lineNo int, rawLine, text string) {
 		p.syntaxErr(lineNo, "masquerade 是独立块，块头写成 `masquerade {`（单行可写 `masquerade { eth1 }`）")
 	case first == "dnat":
 		p.syntaxErr(lineNo, "dnat 是独立块，块头写成 `dnat {`（单行可写 `dnat { ... to 443 }`）")
+	case first == hookPreApplyName || first == hookPostApplyName:
+		p.syntaxErr(lineNo, "%s 是独立块，块头写成 `%s {`（单行可写 `%s { <命令> }`）", first, first, first)
 	default:
 		p.syntaxErr(lineNo, "规则必须写在动作块内（如 accept { ... } / drop { ... } / reject { ... }；allow 是 accept 的别名）")
 	}
@@ -688,6 +778,10 @@ func (p *parser) parseBlockRule(lineNo int, rawLine, text string) {
 	}
 	if first == "masquerade" {
 		p.syntaxErr(lineNo, "masquerade 是独立块，不能写在动作块内")
+		return
+	}
+	if first == hookPreApplyName || first == hookPostApplyName {
+		p.syntaxErr(lineNo, "%s 是独立块，不能写在动作块内", first)
 		return
 	}
 	if first == "dnat" {
@@ -915,6 +1009,7 @@ func (p *parser) checkMasqueradeIface(lineNo int, name string) bool {
 func isMasqueradeReservedWord(raw string) bool {
 	switch strings.ToLower(raw) {
 	case "accept", "allow", "drop", "reject", "log", "iface", "private", "masquerade",
+		hookPreApplyName, hookPostApplyName,
 		"established", "ipv6", "forward",
 		"tcp", "udp", "icmp", "tcp4", "tcp6", "udp4", "udp6", "icmp4", "icmp6":
 		return true
