@@ -17,7 +17,7 @@ func forwardSection(out []byte) string {
 
 // TestForwardChain 默认同时生成 input 与 forward 链；forward 只匹配 DNAT 流量。
 func TestForwardChain(t *testing.T) {
-	out := compileOK(t, "v6-bootstrap off\n1.1.1.0/24 -> 8080 accept\ndrop\n")
+	out := compileOK(t, "ipv6 off\n1.1.1.0/24 -> 8080 accept\ndrop\n")
 	text := string(out)
 
 	for _, want := range []string{
@@ -40,7 +40,7 @@ func TestForwardChain(t *testing.T) {
 
 // TestForwardProtoAndAddressMatch forward 侧的协议族 / 目的地址（DNAT 前）匹配。
 func TestForwardProtoAndAddressMatch(t *testing.T) {
-	out := compileOK(t, "v6-bootstrap off\nforward auto\ntcp4 1.1.1.1 -> 8443 accept\n1.1.1.2 -> 10.0.0.1:80 accept\ndrop\n")
+	out := compileOK(t, "ipv6 off\nforward auto\ntcp4 1.1.1.1 -> 8443 accept\n1.1.1.2 -> 10.0.0.1:80 accept\ndrop\n")
 	fwd := forwardSection(out)
 	for _, want := range []string{
 		"ct status dnat ip saddr 1.1.1.1 meta nfproto ipv4 meta l4proto tcp ct original proto-dst 8443 accept",
@@ -55,7 +55,7 @@ func TestForwardProtoAndAddressMatch(t *testing.T) {
 
 // TestForwardOff 文件头 forward off 时不生成 forward 链。
 func TestForwardOff(t *testing.T) {
-	out := compileOK(t, "forward off\nv6-bootstrap off\n1.1.1.0/24 -> 22 accept\ndrop\n")
+	out := compileOK(t, "forward off\nipv6 off\n1.1.1.0/24 -> 22 accept\ndrop\n")
 	if strings.Contains(string(out), "chain forward {") {
 		t.Fatalf("forward off 下不应生成 forward 链:\n%s", out)
 	}
@@ -64,10 +64,10 @@ func TestForwardOff(t *testing.T) {
 	}
 }
 
-// TestForwardEstablishedAndV6Bootstrap established/v6-bootstrap 只按各自规则注入。
-func TestForwardEstablishedAndV6Bootstrap(t *testing.T) {
+// TestForwardEstablishedAndIPv6 established/ipv6 只按各自规则注入。
+func TestForwardEstablishedAndIPv6(t *testing.T) {
 	// established off：两条链都不注入 ct state 放行。
-	out := compileOK(t, "established off\nv6-bootstrap off\n1.1.1.0/24 -> 22 accept\ndrop\n")
+	out := compileOK(t, "established off\nipv6 off\n1.1.1.0/24 -> 22 accept\ndrop\n")
 	if strings.Contains(string(out), "ct state established,related accept") {
 		t.Fatalf("established off 下不应注入状态放行:\n%s", out)
 	}
@@ -106,7 +106,7 @@ func TestForwardDirectiveErrors(t *testing.T) {
 // TestForwardPortSplitting forward 侧不能生成内联多值端口集合或协议集合：
 // ct original proto-dst 在 apply 后会出现 invalid type，必须拆分。
 func TestForwardPortSplitting(t *testing.T) {
-	out := compileOK(t, "v6-bootstrap off\n1.1.1.1 -> tcp 80,443 accept\n1.1.1.2 -> 8080 accept\ndrop\n")
+	out := compileOK(t, "ipv6 off\n1.1.1.1 -> tcp 80,443 accept\n1.1.1.2 -> 8080 accept\ndrop\n")
 	fwd := forwardSection(out)
 	if strings.Contains(fwd, "ct original proto-dst {") {
 		t.Fatalf("forward 不应生成内联端口集合:\n%s", fwd)

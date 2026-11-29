@@ -17,43 +17,43 @@ func TestAllowAlias(t *testing.T) {
 	}{
 		{
 			name:   "单行块",
-			allow:  "v6-bootstrap off\nallow { 1.1.1.1 -> 80 }\ndrop { * }\n",
-			accept: "v6-bootstrap off\naccept { 1.1.1.1 -> 80 }\ndrop { * }\n",
+			allow:  "ipv6 off\nallow { 1.1.1.1 -> 80 }\ndrop { * }\n",
+			accept: "ipv6 off\naccept { 1.1.1.1 -> 80 }\ndrop { * }\n",
 		},
 		{
 			name:   "多行块",
-			allow:  "v6-bootstrap off\nallow {\n1.1.1.1 -> 80\n}\ndrop { * }\n",
-			accept: "v6-bootstrap off\naccept {\n1.1.1.1 -> 80\n}\ndrop { * }\n",
+			allow:  "ipv6 off\nallow {\n1.1.1.1 -> 80\n}\ndrop { * }\n",
+			accept: "ipv6 off\naccept {\n1.1.1.1 -> 80\n}\ndrop { * }\n",
 		},
 		{
 			name:   "大写",
-			allow:  "v6-bootstrap off\nALLOW { 1.1.1.1 -> 80 }\ndrop { * }\n",
-			accept: "v6-bootstrap off\nACCEPT { 1.1.1.1 -> 80 }\ndrop { * }\n",
+			allow:  "ipv6 off\nALLOW { 1.1.1.1 -> 80 }\ndrop { * }\n",
+			accept: "ipv6 off\nACCEPT { 1.1.1.1 -> 80 }\ndrop { * }\n",
 		},
 		{
 			name:   "块内显式 accept",
-			allow:  "v6-bootstrap off\nallow { 1.1.1.1 -> 80 accept }\ndrop { * }\n",
-			accept: "v6-bootstrap off\naccept { 1.1.1.1 -> 80 accept }\ndrop { * }\n",
+			allow:  "ipv6 off\nallow { 1.1.1.1 -> 80 accept }\ndrop { * }\n",
+			accept: "ipv6 off\naccept { 1.1.1.1 -> 80 accept }\ndrop { * }\n",
 		},
 		{
 			name:   "规则尾动作写 allow",
-			allow:  "v6-bootstrap off\nallow { 1.1.1.1 -> 80 allow }\ndrop { * }\n",
-			accept: "v6-bootstrap off\naccept { 1.1.1.1 -> 80 accept }\ndrop { * }\n",
+			allow:  "ipv6 off\nallow { 1.1.1.1 -> 80 allow }\ndrop { * }\n",
+			accept: "ipv6 off\naccept { 1.1.1.1 -> 80 accept }\ndrop { * }\n",
 		},
 		{
 			name:   "iface 规则",
-			allow:  "v6-bootstrap off\nallow { iface eth0 }\ndrop { * }\n",
-			accept: "v6-bootstrap off\naccept { iface eth0 }\ndrop { * }\n",
+			allow:  "ipv6 off\nallow { iface eth0 }\ndrop { * }\n",
+			accept: "ipv6 off\naccept { iface eth0 }\ndrop { * }\n",
 		},
 		{
 			name:   "兜底简写",
-			allow:  "v6-bootstrap off\nallow { 1.1.1.1 -> 80 }\nallow\n",
-			accept: "v6-bootstrap off\naccept { 1.1.1.1 -> 80 }\naccept\n",
+			allow:  "ipv6 off\nallow { 1.1.1.1 -> 80 }\nallow\n",
+			accept: "ipv6 off\naccept { 1.1.1.1 -> 80 }\naccept\n",
 		},
 		{
 			name:   "log 兜底简写",
-			allow:  "v6-bootstrap off\nallow { 1.1.1.1 -> 80 }\nlog allow\n",
-			accept: "v6-bootstrap off\naccept { 1.1.1.1 -> 80 }\nlog accept\n",
+			allow:  "ipv6 off\nallow { 1.1.1.1 -> 80 }\nlog allow\n",
+			accept: "ipv6 off\naccept { 1.1.1.1 -> 80 }\nlog accept\n",
 		},
 	}
 
@@ -78,7 +78,7 @@ func TestAllowAlias(t *testing.T) {
 
 // TestAllowFallbackTriggersW3 allow 兜底与 accept 兜底一致：触发 W3（未命中一律放行）。
 func TestAllowFallbackTriggersW3(t *testing.T) {
-	codes := warningCodes(t, "v6-bootstrap off\nallow { 1.1.1.1 -> 80 }\nallow\n")
+	codes := warningCodes(t, "ipv6 off\nallow { 1.1.1.1 -> 80 }\nallow\n")
 	if !codes[errs.CodeFallbackAccept] {
 		t.Fatalf("allow 兜底应触发 W3，实际告警: %v", codes)
 	}
@@ -93,7 +93,7 @@ func TestAllowErrors(t *testing.T) {
 		want string
 	}{
 		{"masquerade 出接口不能用 allow", "masquerade { allow }\ndrop { * }\n", "关键字"},
-		{"allow 块内动作不一致", "v6-bootstrap off\nallow { 1.1.1.1 -> 80 drop }\ndrop { * }\n", "动作必须与块头一致"},
+		{"allow 块内动作不一致", "ipv6 off\nallow { 1.1.1.1 -> 80 drop }\ndrop { * }\n", "动作必须与块头一致"},
 	}
 
 	for _, tc := range cases {
@@ -109,7 +109,7 @@ func TestAllowErrors(t *testing.T) {
 // TestAllowIsNotSetName allow 已被动作词占用，不能再用作命名集合名：
 // `allow { 1.1.1.1 }` 按动作块解析，而不是集合定义。
 func TestAllowIsNotSetName(t *testing.T) {
-	out := compileOK(t, "v6-bootstrap off\nallow { 1.1.1.1 }\ndrop { * }\n")
+	out := compileOK(t, "ipv6 off\nallow { 1.1.1.1 }\ndrop { * }\n")
 	if !strings.Contains(string(out), "ip saddr 1.1.1.1 accept") {
 		t.Fatalf("allow 应按动作块解析:\n%s", out)
 	}

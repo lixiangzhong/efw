@@ -104,7 +104,7 @@ func blockifyTopLine(line string) (string, bool) {
 		return "", false
 	}
 	first := strings.ToLower(fields[0])
-	if first == "default" || first == "established" || first == "v6-bootstrap" || first == "forward" {
+	if first == "default" || first == "established" || first == "ipv6" || first == "forward" {
 		return "", false
 	}
 	// 单独动作行：drop / log drop / accept ...

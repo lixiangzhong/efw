@@ -1,4 +1,4 @@
-v6-bootstrap off
+ipv6 off
 
 accept{
   80 443

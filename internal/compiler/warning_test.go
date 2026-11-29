@@ -16,22 +16,22 @@ func TestWarnings(t *testing.T) {
 	}{
 		{
 			name: "W1 相同匹配不同动作",
-			src:  "v6-bootstrap off\n1.1.1.1 -> tcp *:80 accept\n1.1.1.1 -> tcp *:80 drop\n",
+			src:  "ipv6 off\n1.1.1.1 -> tcp *:80 accept\n1.1.1.1 -> tcp *:80 drop\n",
 			want: []string{errs.CodeUnreachableRule},
 		},
 		{
 			name: "W2/W3 兜底为 accept",
 			src:  "1.1.1.1 -> tcp *:80 accept\naccept\n",
-			want: []string{errs.CodeV6BootstrapIdle, errs.CodeFallbackAccept},
+			want: []string{errs.CodeIPv6Idle, errs.CodeFallbackAccept},
 		},
 		{
-			name: "W3 兜底 accept 且关闭 v6-bootstrap",
-			src:  "v6-bootstrap off\n1.1.1.1 -> tcp *:80 accept\naccept\n",
+			name: "W3 兜底 accept 且关闭 ipv6",
+			src:  "ipv6 off\n1.1.1.1 -> tcp *:80 accept\naccept\n",
 			want: []string{errs.CodeFallbackAccept},
 		},
 		{
 			name: "兜底 drop 无告警",
-			src:  "v6-bootstrap off\n1.1.1.1 -> tcp *:80 accept\ndrop\n",
+			src:  "ipv6 off\n1.1.1.1 -> tcp *:80 accept\ndrop\n",
 			want: nil,
 		},
 	}
@@ -53,7 +53,7 @@ func TestWarnings(t *testing.T) {
 
 // TestW1ProductMarker W1 告警必须在产物中留注释标记（SPEC §6）。
 func TestW1ProductMarker(t *testing.T) {
-	src := "v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 }\ndrop { 1.1.1.1 -> tcp *:80 }\ndrop { * }\n"
+	src := "ipv6 off\naccept { 1.1.1.1 -> tcp *:80 }\ndrop { 1.1.1.1 -> tcp *:80 }\ndrop { * }\n"
 	out, warns, err := compiler.Compile([]byte(src), testOptions("<test>"))
 	if err != nil {
 		t.Fatalf("编译失败: %v", err)
@@ -75,9 +75,9 @@ func TestW1ProductMarker(t *testing.T) {
 // TestBlockOnlyRejectsTopLevel 块外规则、动作行、log-only 一律拒绝（SPEC §2.3）。
 func TestBlockOnlyRejectsTopLevel(t *testing.T) {
 	for _, src := range []string{
-		"v6-bootstrap off\n1.1.1.1 -> tcp *:80 accept\ndrop { * }\n",
-		"v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 }\n1.1.1.2 -> tcp *:80 accept\n",
-		"v6-bootstrap off\n1.1.1.1 log\ndrop { * }\n",
+		"ipv6 off\n1.1.1.1 -> tcp *:80 accept\ndrop { * }\n",
+		"ipv6 off\naccept { 1.1.1.1 -> tcp *:80 }\n1.1.1.2 -> tcp *:80 accept\n",
+		"ipv6 off\n1.1.1.1 log\ndrop { * }\n",
 	} {
 		list := compileErrorsRaw(t, src)
 		if !strings.Contains(list.Error(), "必须写在") {

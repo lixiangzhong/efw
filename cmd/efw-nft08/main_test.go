@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const validACL = "v6-bootstrap off\naccept { 1.1.1.1 -> 80 }\ndrop { * }\n"
+const validACL = "ipv6 off\naccept { 1.1.1.1 -> 80 }\ndrop { * }\n"
 
 // TestNft08Compile 验证旧方言：数字 priority、拆 th dport。
 func TestNft08Compile(t *testing.T) {

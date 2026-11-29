@@ -14,32 +14,32 @@ func TestBlockInheritance(t *testing.T) {
 	}{
 		{
 			name: "accept 块省略动作",
-			src:  "v6-bootstrap off\naccept {\n1.1.1.1 -> tcp *:80\n}\n",
+			src:  "ipv6 off\naccept {\n1.1.1.1 -> tcp *:80\n}\n",
 			want: "ip saddr 1.1.1.1 tcp dport 80 accept",
 		},
 		{
 			name: "drop 块省略动作",
-			src:  "v6-bootstrap off\ndrop {\n1.1.1.1 -> 8080\n}\n",
+			src:  "ipv6 off\ndrop {\n1.1.1.1 -> 8080\n}\n",
 			want: "ip saddr 1.1.1.1 meta l4proto { tcp, udp } th dport 8080 drop",
 		},
 		{
 			name: "reject 块省略动作",
-			src:  "v6-bootstrap off\nreject {\n1.1.1.1 -> tcp *:22\n}\n",
+			src:  "ipv6 off\nreject {\n1.1.1.1 -> tcp *:22\n}\n",
 			want: "ip saddr 1.1.1.1 tcp dport 22 reject",
 		},
 		{
 			name: "块内 log 作为修饰符",
-			src:  "v6-bootstrap off\naccept {\n1.1.1.1 -> 80 log\n}\n",
+			src:  "ipv6 off\naccept {\n1.1.1.1 -> 80 log\n}\n",
 			want: `ip saddr 1.1.1.1 meta l4proto { tcp, udp } th dport 80 log prefix "efw: " level info accept`,
 		},
 		{
 			name: "块内只写源地址",
-			src:  "v6-bootstrap off\naccept {\n1.1.1.1\n}\n",
+			src:  "ipv6 off\naccept {\n1.1.1.1\n}\n",
 			want: "ip saddr 1.1.1.1 accept",
 		},
 		{
 			name: "块内显式相同动作",
-			src:  "v6-bootstrap off\naccept {\n1.1.1.1 -> tcp *:80 accept\n}\n",
+			src:  "ipv6 off\naccept {\n1.1.1.1 -> tcp *:80 accept\n}\n",
 			want: "ip saddr 1.1.1.1 tcp dport 80 accept",
 		},
 	}
@@ -55,7 +55,7 @@ func TestBlockInheritance(t *testing.T) {
 
 // TestBlockOrderPreserved 块只是分组语法，规则顺序按文本展开。
 func TestBlockOrderPreserved(t *testing.T) {
-	src := `v6-bootstrap off
+	src := `ipv6 off
 accept {
 1.1.1.1 -> tcp *:80
 }
@@ -107,9 +107,9 @@ func TestInlineBlocks(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"单行 accept 块", "v6-bootstrap off\naccept { tcp 1.1.1.1 -> 80 }\ndrop { * }\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
-		{"单行 drop 块", "v6-bootstrap off\ndrop { 2.2.2.2 -> 22 }\ndrop { * }\n", "ip saddr 2.2.2.2 meta l4proto { tcp, udp } th dport 22 drop"},
-		{"单行块带 log", "v6-bootstrap off\naccept { 1.1.1.1 -> 80 log }\ndrop { * }\n", "log prefix \"efw: \" level info accept"},
+		{"单行 accept 块", "ipv6 off\naccept { tcp 1.1.1.1 -> 80 }\ndrop { * }\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
+		{"单行 drop 块", "ipv6 off\ndrop { 2.2.2.2 -> 22 }\ndrop { * }\n", "ip saddr 2.2.2.2 meta l4proto { tcp, udp } th dport 22 drop"},
+		{"单行块带 log", "ipv6 off\naccept { 1.1.1.1 -> 80 log }\ndrop { * }\n", "log prefix \"efw: \" level info accept"},
 	}
 	for _, tc := range valid {
 		t.Run(tc.name, func(t *testing.T) {
@@ -141,12 +141,12 @@ func TestInlineBlocks(t *testing.T) {
 // TestBareActionEqualsBlockStar 单独动作行与 `action { * }` 编译结果完全一致。
 func TestBareActionEqualsBlockStar(t *testing.T) {
 	pairs := [][2]string{
-		{"v6-bootstrap off\n1.1.1.1 -> tcp 80 accept\ndrop\n",
-			"v6-bootstrap off\n1.1.1.1 -> tcp 80 accept\ndrop { * }\n"},
-		{"v6-bootstrap off\n1.1.1.1 -> tcp 80 accept\nlog drop\n",
-			"v6-bootstrap off\n1.1.1.1 -> tcp 80 accept\ndrop { * log }\n"},
-		{"v6-bootstrap off\ndrop {\n    *\n}\n",
-			"v6-bootstrap off\ndrop { * }\n"},
+		{"ipv6 off\n1.1.1.1 -> tcp 80 accept\ndrop\n",
+			"ipv6 off\n1.1.1.1 -> tcp 80 accept\ndrop { * }\n"},
+		{"ipv6 off\n1.1.1.1 -> tcp 80 accept\nlog drop\n",
+			"ipv6 off\n1.1.1.1 -> tcp 80 accept\ndrop { * log }\n"},
+		{"ipv6 off\ndrop {\n    *\n}\n",
+			"ipv6 off\ndrop { * }\n"},
 	}
 	for _, pair := range pairs {
 		a := stripComments(compileOK(t, pair[0]))

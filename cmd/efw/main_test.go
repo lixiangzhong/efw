@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-const validACL = "v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 }\ndrop { * }\n"
+const validACL = "ipv6 off\naccept { 1.1.1.1 -> tcp *:80 }\ndrop { * }\n"
 
 // fallbackAcceptACL 用于验证默认告警输出与 --quiet（兜底 accept → W3）。
-const fallbackAcceptACL = "v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 }\naccept { * }\n"
+const fallbackAcceptACL = "ipv6 off\naccept { 1.1.1.1 -> tcp *:80 }\naccept { * }\n"
 
 func TestRun(t *testing.T) {
 	cases := []struct {
@@ -28,7 +28,7 @@ func TestRun(t *testing.T) {
 		{name: "未知命令或文件不存在", args: []string{"foo"}, wantExit: 2, wantStderr: "E103"},
 		{name: "stdin 编译", args: []string{"compile"}, stdin: validACL, wantExit: 0, wantStdout: "table inet efw {"},
 		{name: "stdin 来源标注", args: []string{"compile"}, stdin: validACL, wantExit: 0, wantStdout: "# source: <stdin>"},
-		{name: "编译错误退出码", args: []string{"compile"}, stdin: "v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 }\n", wantExit: 1, wantStderr: "E100"},
+		{name: "编译错误退出码", args: []string{"compile"}, stdin: "ipv6 off\naccept { 1.1.1.1 -> tcp *:80 }\n", wantExit: 1, wantStderr: "E100"},
 		{name: "文件不存在", args: []string{"compile", "/nonexistent/efw.acl"}, wantExit: 2, wantStderr: "E103"},
 		{name: "非法 hook", args: []string{"compile", "--hook", "forward"}, stdin: validACL, wantExit: 2, wantStderr: "E103"},
 		{name: "chain 为 postrouting", args: []string{"compile", "--chain", "postrouting"}, stdin: validACL, wantExit: 2, wantStderr: "E103"},
@@ -42,7 +42,7 @@ func TestRun(t *testing.T) {
 		{
 			name:       "部署参数透传",
 			args:       []string{"compile", "--table", "myt", "--chain", "myc", "--priority", "-10", "--log-prefix", "XX "},
-			stdin:      "v6-bootstrap off\ndrop { 1.1.1.1 -> tcp *:80 log }\ndrop { * }\n",
+			stdin:      "ipv6 off\ndrop { 1.1.1.1 -> tcp *:80 log }\ndrop { * }\n",
 			wantExit:   0,
 			wantStdout: "table inet myt {",
 		},
@@ -51,7 +51,7 @@ func TestRun(t *testing.T) {
 		{
 			name:       "默认保留 priority 关键字",
 			args:       []string{"compile"},
-			stdin:      "v6-bootstrap off\naccept { 1.1.1.1 -> 80 }\ndrop { * }\n",
+			stdin:      "ipv6 off\naccept { 1.1.1.1 -> 80 }\ndrop { * }\n",
 			wantExit:   0,
 			wantStdout: "priority -99;",
 		},
@@ -131,7 +131,7 @@ func TestPriorityNormalization(t *testing.T) {
 func TestRunDeployFlags(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	exit := run([]string{"compile", "--table", "myt", "--chain", "myc", "--priority", "-10", "--log-prefix", "XX "},
-		strings.NewReader("v6-bootstrap off\ndrop { 1.1.1.1 -> tcp *:80 log }\ndrop { * }\n"), &stdout, &stderr)
+		strings.NewReader("ipv6 off\ndrop { 1.1.1.1 -> tcp *:80 log }\ndrop { * }\n"), &stdout, &stderr)
 	if exit != 0 {
 		t.Fatalf("退出码 %d, stderr: %s", exit, stderr.String())
 	}
@@ -190,7 +190,7 @@ func TestRunFileFlag(t *testing.T) {
 // TestPriorityDirectiveCLI 验证 ACL 的 priority 指令同时作用于 input/forward，
 // 且显式 --priority 覆盖它。
 func TestPriorityDirectiveCLI(t *testing.T) {
-	const src = "priority 10\nv6-bootstrap off\naccept { 1.1.1.1 }\ndrop { * }\n"
+	const src = "priority 10\nipv6 off\naccept { 1.1.1.1 }\ndrop { * }\n"
 
 	compileWith := func(args []string) string {
 		t.Helper()

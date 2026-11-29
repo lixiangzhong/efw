@@ -55,8 +55,8 @@ var formatCases = []formatCase{
 	},
 	{
 		name: "CRLF BOM 与末尾空行",
-		in:   "\ufeffv6-bootstrap off\r\n\r\n\r\naccept{1.1.1.1}\r\ndrop\r\n",
-		want: "v6-bootstrap off\n\naccept { 1.1.1.1 }\ndrop\n",
+		in:   "\ufeffipv6 off\r\n\r\n\r\naccept{1.1.1.1}\r\ndrop\r\n",
+		want: "ipv6 off\n\naccept { 1.1.1.1 }\ndrop\n",
 	},
 	{
 		name: "单行块内端口列表",
@@ -125,8 +125,8 @@ var formatCases = []formatCase{
 	},
 	{
 		name: "shebang 与兜底简写",
-		in:   "#!/usr/local/bin/efw apply\n# 只有注释\n\nv6-bootstrap\toff\n\nlog drop\n",
-		want: "#!/usr/local/bin/efw apply\n# 只有注释\n\nv6-bootstrap off\n\nlog drop\n",
+		in:   "#!/usr/local/bin/efw apply\n# 只有注释\n\nipv6\toff\n\nlog drop\n",
+		want: "#!/usr/local/bin/efw apply\n# 只有注释\n\nipv6 off\n\nlog drop\n",
 	},
 	{
 		name: "空输入",

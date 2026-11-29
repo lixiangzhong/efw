@@ -9,7 +9,7 @@ import (
 
 // TestPriorityDirective priority 文件头指令同时作用于 input 与 forward 链。
 func TestPriorityDirective(t *testing.T) {
-	out := string(compileOK(t, "priority 10\nv6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n"))
+	out := string(compileOK(t, "priority 10\nipv6 off\naccept { 1.1.1.1 }\ndrop\n"))
 	for _, want := range []string{
 		"type filter hook input priority 10; policy accept;",
 		"type filter hook forward priority 10; policy accept;",
@@ -22,7 +22,7 @@ func TestPriorityDirective(t *testing.T) {
 
 // TestPriorityDirectiveNormalized 关键字大小写不敏感，产物统一小写。
 func TestPriorityDirectiveNormalized(t *testing.T) {
-	out := string(compileOK(t, "priority FILTER\nv6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n"))
+	out := string(compileOK(t, "priority FILTER\nipv6 off\naccept { 1.1.1.1 }\ndrop\n"))
 	for _, want := range []string{
 		"type filter hook input priority filter; policy accept;",
 		"type filter hook forward priority filter; policy accept;",
@@ -35,7 +35,7 @@ func TestPriorityDirectiveNormalized(t *testing.T) {
 
 // TestPriorityDefault 未写指令时，input 与 forward 默认都是 -99。
 func TestPriorityDefault(t *testing.T) {
-	out := string(compileOK(t, "v6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n"))
+	out := string(compileOK(t, "ipv6 off\naccept { 1.1.1.1 }\ndrop\n"))
 	for _, want := range []string{
 		"type filter hook input priority -99; policy accept;",
 		"type filter hook forward priority -99; policy accept;",
@@ -48,7 +48,7 @@ func TestPriorityDefault(t *testing.T) {
 
 // TestPriorityExplicitWins 显式 --priority 优先于 ACL 指令（input 与 forward 都用显式值）。
 func TestPriorityExplicitWins(t *testing.T) {
-	src := []byte("priority filter\nv6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n")
+	src := []byte("priority filter\nipv6 off\naccept { 1.1.1.1 }\ndrop\n")
 	opts := testOptions("<test>")
 	opts.Priority = "0"
 	opts.PrioritySet = true
@@ -78,11 +78,11 @@ func TestPriorityDirectiveErrors(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"非关键字非整数", "priority bogus\nv6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n", "32 位整数"},
-		{"超出 int32", "priority 2147483648\nv6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n", "32 位整数"},
-		{"重复", "priority 10\npriority 20\nv6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n", "priority 指令重复"},
-		{"块内出现", "v6-bootstrap off\naccept {\npriority 10\n}\ndrop\n", "指令不能出现在块内"},
-		{"出现在规则之后", "v6-bootstrap off\naccept { 1.1.1.1 }\npriority 10\ndrop\n", "必须位于所有规则之前"},
+		{"非关键字非整数", "priority bogus\nipv6 off\naccept { 1.1.1.1 }\ndrop\n", "32 位整数"},
+		{"超出 int32", "priority 2147483648\nipv6 off\naccept { 1.1.1.1 }\ndrop\n", "32 位整数"},
+		{"重复", "priority 10\npriority 20\nipv6 off\naccept { 1.1.1.1 }\ndrop\n", "priority 指令重复"},
+		{"块内出现", "ipv6 off\naccept {\npriority 10\n}\ndrop\n", "指令不能出现在块内"},
+		{"出现在规则之后", "ipv6 off\naccept { 1.1.1.1 }\npriority 10\ndrop\n", "必须位于所有规则之前"},
 	}
 
 	for _, tc := range cases {

@@ -39,10 +39,10 @@ var setNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,31}$`)
 
 // directiveNames 是文件头指令名。
 var directiveNames = map[string]struct{}{
-	"established":  {},
-	"v6-bootstrap": {},
-	"forward":      {},
-	"priority":     {},
+	"established": {},
+	"ipv6":        {},
+	"forward":     {},
+	"priority":    {},
 }
 
 // blockKind 区分动作块、masquerade（出站源 NAT）、dnat（入站目的 NAT）块与命名集合块。
@@ -82,7 +82,7 @@ type parser struct {
 	errs     errs.Errors
 
 	estSet       bool
-	v6Set        bool
+	ipv6Set      bool
 	forwardSet   bool
 	prioritySet  bool
 	rulesStarted bool
@@ -90,7 +90,7 @@ type parser struct {
 }
 
 func (p *parser) run(src []byte) {
-	p.file = &ir.File{Established: true, V6Bootstrap: true, Forward: true}
+	p.file = &ir.File{Established: true, IPv6: true, Forward: true}
 
 	body := bytes.TrimPrefix(src, []byte(utf8BOM))
 	for i, rawLine := range strings.Split(string(body), "\n") {
@@ -442,6 +442,8 @@ func (p *parser) parseTopLine(lineNo int, rawLine, text string) {
 		p.directiveErr(lineNo, "default 指令已移除：未命中策略改由文件末尾的兜底规则表达（如 drop { * }）")
 	case first == "output":
 		p.directiveErr(lineNo, "output 指令已移除：产物快照改用 compile -o 或重定向（如 efw compile -f fw.sh -o /etc/nftables.d/efw.nft）")
+	case first == "v6-bootstrap":
+		p.directiveErr(lineNo, "v6-bootstrap 指令已移除：请改用 ipv6 auto|off（ipv6 off 会拦截所有外部入站 IPv6 流量）")
 	case isDirective(first):
 		p.parseDirective(lineNo, fields)
 	case looksLikeUnknownDirective(fields):
@@ -520,18 +522,18 @@ func (p *parser) parseDirective(lineNo int, fields []string) {
 		}
 		p.file.Established = v
 		p.estSet = true
-	case "v6-bootstrap":
-		if p.v6Set {
-			p.directiveErr(lineNo, "v6-bootstrap 指令重复")
+	case "ipv6":
+		if p.ipv6Set {
+			p.directiveErr(lineNo, "ipv6 指令重复")
 			return
 		}
 		v, ok := parseAutoOff(value)
 		if !ok {
-			p.semanticErr(lineNo, "v6-bootstrap 只接受 auto 或 off，得到 %q", fields[1])
+			p.semanticErr(lineNo, "ipv6 只接受 auto 或 off，得到 %q", fields[1])
 			return
 		}
-		p.file.V6Bootstrap = v
-		p.v6Set = true
+		p.file.IPv6 = v
+		p.ipv6Set = true
 	case "forward":
 		if p.forwardSet {
 			p.directiveErr(lineNo, "forward 指令重复")
@@ -676,7 +678,7 @@ func (p *parser) parseBlockRule(lineNo int, rawLine, text string) {
 	verdict := p.block.verdict
 	fields := strings.Fields(text)
 	first := strings.ToLower(fields[0])
-	if isDirective(first) || first == "default" {
+	if isDirective(first) || first == "default" || first == "output" || first == "v6-bootstrap" {
 		p.directiveErr(lineNo, "指令不能出现在块内")
 		return
 	}
@@ -913,7 +915,7 @@ func (p *parser) checkMasqueradeIface(lineNo int, name string) bool {
 func isMasqueradeReservedWord(raw string) bool {
 	switch strings.ToLower(raw) {
 	case "accept", "allow", "drop", "reject", "log", "iface", "private", "masquerade",
-		"established", "v6-bootstrap", "forward",
+		"established", "ipv6", "forward",
 		"tcp", "udp", "icmp", "tcp4", "tcp6", "udp4", "udp6", "icmp4", "icmp6":
 		return true
 	default:

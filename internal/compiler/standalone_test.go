@@ -7,7 +7,7 @@ import (
 
 // TestStandaloneFallbackShorthand 块外兜底简写：[log] accept|allow|drop|reject ≡ verdict { * }。
 func TestStandaloneFallbackShorthand(t *testing.T) {
-	base := "v6-bootstrap off\naccept { 1.1.1.1 -> 80 }\n"
+	base := "ipv6 off\naccept { 1.1.1.1 -> 80 }\n"
 	shorthand := base + "drop\n"
 	block := base + "drop { * }\n"
 

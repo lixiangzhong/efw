@@ -1,5 +1,5 @@
 # 公司出口白名单
-v6-bootstrap off
+ipv6 off
 
 accept {
     tcp 1.1.4.0/24 -> 80

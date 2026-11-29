@@ -78,8 +78,8 @@ func TestForwardDNAT(t *testing.T) {
 	}
 }
 
-// TestV6BootstrapDHCPv6 nft 0.8 产物的 v6-bootstrap DHCPv6 同样收紧为链路本地客户端接收。
-func TestV6BootstrapDHCPv6(t *testing.T) {
+// TestIPv6AutoDHCPv6 nft 0.8 产物的 ipv6 auto DHCPv6 同样收紧为链路本地客户端接收。
+func TestIPv6AutoDHCPv6(t *testing.T) {
 	out, _, err := legacy.Compile([]byte("accept { 1.1.1.1 -> 80 }\ndrop\n"), testOptions("test.acl"))
 	if err != nil {
 		t.Fatalf("编译失败: %v", err)
@@ -101,7 +101,7 @@ func TestICMPDiagnosticTypes(t *testing.T) {
 		wantV6 = "ip6 nexthdr ipv6-icmp icmpv6 type { echo-request, echo-reply, destination-unreachable, packet-too-big, time-exceeded }"
 	)
 
-	out, _, err := legacy.Compile([]byte("v6-bootstrap off\naccept {\n  icmp\n  1.1.1.1 -> icmp\n  icmp4 *\n  icmp6 *\n}\ndrop\n"), testOptions("test.acl"))
+	out, _, err := legacy.Compile([]byte("accept {\n  icmp\n  1.1.1.1 -> icmp\n  icmp4 *\n  icmp6 *\n}\ndrop\n"), testOptions("test.acl"))
 	if err != nil {
 		t.Fatalf("编译失败: %v", err)
 	}
@@ -116,6 +116,27 @@ func TestICMPDiagnosticTypes(t *testing.T) {
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("缺少期望产物 %q:\n%s", want, text)
+		}
+	}
+}
+
+// TestLegacyIPv6Off 验证 nft 0.8 产物在 ipv6 off 下同样注入阻塞规则且只展开 IPv4 双栈原语。
+func TestLegacyIPv6Off(t *testing.T) {
+	src := "ipv6 off\nMIXED {\n  1.1.1.1\n  2001:db8::1\n}\naccept {\n  private\n  icmp\n  @MIXED -> 80\n}\ndrop\n"
+	out, _, err := legacy.Compile([]byte(src), testOptions("test.acl"))
+	if err != nil {
+		t.Fatalf("编译失败: %v", err)
+	}
+	text := string(out)
+	if !strings.Contains(text, "meta nfproto ipv6 drop") || !strings.Contains(text, "ct status dnat meta nfproto ipv6 drop") {
+		t.Fatalf("缺少 ipv6 off 拦截规则:\n%s", text)
+	}
+	if !strings.Contains(text, "set private4 {") || !strings.Contains(text, "set MIXED_v4 {") {
+		t.Fatalf("缺少 IPv4 集合:\n%s", text)
+	}
+	for _, banned := range []string{"private6", "MIXED_v6", "icmpv6", "ip6 saddr"} {
+		if strings.Contains(text, banned) {
+			t.Fatalf("ipv6 off 下不应包含 %q:\n%s", banned, text)
 		}
 	}
 }

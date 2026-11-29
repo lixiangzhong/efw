@@ -1,5 +1,3 @@
-v6-bootstrap off
-
 accept { * -> tcp *:80 }
 accept { 1.1.1.1 -> *:* }
 accept { * -> icmp *:* }

@@ -266,7 +266,7 @@ func (s NamedSet) Family() Family {
 // File 是解析后的完整 DSL 文件。
 type File struct {
 	Established bool // true = auto
-	V6Bootstrap bool // true = auto
+	IPv6        bool // true = auto
 	Forward     bool // true = auto（同时生成 forward 链，仅匹配 DNAT 流量）
 	// Priority 是 ACL 文件头 `priority` 指令的值（已归一）；空字符串表示文件未指定。
 	Priority    string

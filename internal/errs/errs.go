@@ -35,7 +35,7 @@ const (
 // 告警码（SPEC §6）。
 const (
 	CodeUnreachableRule = "W1" // 相同匹配、不同动作，后者不可达
-	CodeV6BootstrapIdle = "W2" // 兜底 accept 时 v6-bootstrap 无作用
+	CodeIPv6Idle        = "W2" // 兜底 accept 时 ipv6 auto 无需注入 IPv6 基础设施
 	CodeFallbackAccept  = "W3" // 兜底为 accept：未命中流量一律放行
 	CodeUnusedSet       = "W4" // 命名集合未被任何规则引用
 	// CodeDnatInputUnopened 提示本机重定向的目标端口没有 input 放行。

@@ -12,14 +12,14 @@ func TestProtoPositions(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"协议在行首", "v6-bootstrap off\ntcp 1.1.1.1 -> 80 accept\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
-		{"协议在箭头后", "v6-bootstrap off\n1.1.1.1 -> tcp 80 accept\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
-		{"协议在源地址后", "v6-bootstrap off\n1.1.1.1 tcp -> 80 accept\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
-		{"协议在端口后", "v6-bootstrap off\n1.1.1.1 -> 80 tcp accept\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
-		{"协议夹在目的地址与端口之间", "v6-bootstrap off\n1.1.1.1 -> 10.0.0.1 tcp 443 accept\n", "ip daddr 10.0.0.1 tcp dport 443 accept"},
-		{"协议在块内任意位置", "v6-bootstrap off\naccept {\ntcp 1.1.1.1 -> 80\n}\ndrop\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
-		{"无箭头简写带协议", "v6-bootstrap off\ntcp 1.1.1.1 accept\n", "ip saddr 1.1.1.1 meta l4proto tcp accept"},
-		{"icmp 前缀", "v6-bootstrap off\nicmp 1.1.1.1 accept\n", "ip saddr 1.1.1.1 ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept"},
+		{"协议在行首", "ipv6 off\ntcp 1.1.1.1 -> 80 accept\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
+		{"协议在箭头后", "ipv6 off\n1.1.1.1 -> tcp 80 accept\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
+		{"协议在源地址后", "ipv6 off\n1.1.1.1 tcp -> 80 accept\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
+		{"协议在端口后", "ipv6 off\n1.1.1.1 -> 80 tcp accept\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
+		{"协议夹在目的地址与端口之间", "ipv6 off\n1.1.1.1 -> 10.0.0.1 tcp 443 accept\n", "ip daddr 10.0.0.1 tcp dport 443 accept"},
+		{"协议在块内任意位置", "ipv6 off\naccept {\ntcp 1.1.1.1 -> 80\n}\ndrop\n", "ip saddr 1.1.1.1 tcp dport 80 accept"},
+		{"无箭头简写带协议", "ipv6 off\ntcp 1.1.1.1 accept\n", "ip saddr 1.1.1.1 meta l4proto tcp accept"},
+		{"icmp 前缀", "ipv6 off\nicmp 1.1.1.1 accept\n", "ip saddr 1.1.1.1 ip protocol icmp icmp type { echo-request, echo-reply, destination-unreachable, time-exceeded } accept"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

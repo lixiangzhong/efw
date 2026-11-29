@@ -77,8 +77,8 @@ func TestMissingFallback(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"只有普通规则", "v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 }\n", "缺少兜底规则"},
-		{"最后一条是块内 log 修饰", "v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 log }\n", "缺少兜底规则"},
+		{"只有普通规则", "ipv6 off\naccept { 1.1.1.1 -> tcp *:80 }\n", "缺少兜底规则"},
+		{"最后一条是块内 log 修饰", "ipv6 off\naccept { 1.1.1.1 -> tcp *:80 log }\n", "缺少兜底规则"},
 		{"空文件", "", "缺少兜底规则"},
 		{"块内没有匹配一切", "accept {\n1.1.1.1 -> tcp *:80\n}\n", "缺少兜底规则"},
 	}
@@ -104,8 +104,8 @@ func TestErrorFormat(t *testing.T) {
 
 // TestLineEndingsAndBOM 验证 CRLF 与 UTF-8 BOM 不影响解析结果。
 func TestLineEndingsAndBOM(t *testing.T) {
-	lf := "v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 }\ndrop { * }\n"
-	crlf := "\xef\xbb\xbfv6-bootstrap off\r\naccept { 1.1.1.1 -> tcp *:80 }\r\ndrop { * }\r\n"
+	lf := "ipv6 off\naccept { 1.1.1.1 -> tcp *:80 }\ndrop { * }\n"
+	crlf := "\xef\xbb\xbfipv6 off\r\naccept { 1.1.1.1 -> tcp *:80 }\r\ndrop { * }\r\n"
 
 	opts := testOptions("<test>")
 	gotLF, _, err := compiler.Compile([]byte(lf), opts)
@@ -136,14 +136,14 @@ func TestShorthandForms(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"省略箭头", "v6-bootstrap off\n1.1.1.2 accept\n", "ip saddr 1.1.1.2 accept"},
-		{"只写协议", "v6-bootstrap off\n1.1.1.2 -> tcp accept\n", "ip saddr 1.1.1.2 meta l4proto tcp accept"},
-		{"只写端口", "v6-bootstrap off\n1.1.1.2 -> 8080 accept\n", "th dport 8080 accept"},
-		{"只写端口范围", "v6-bootstrap off\n1.1.1.2 -> 90-100 accept\n", "th dport { 90-100 } accept"},
-		{"只写端口列表", "v6-bootstrap off\n1.1.1.2 -> {80, 443} accept\n", "th dport { 80, 443 } accept"},
-		{"协议加端口", "v6-bootstrap off\n1.1.1.2 -> tcp 8443 accept\n", "ip saddr 1.1.1.2 tcp dport 8443 accept"},
-		{"省略箭头带 log", "v6-bootstrap off\n1.1.1.2 log drop\n", `ip saddr 1.1.1.2 log prefix "efw: " level info drop`},
-		{"ipv6 省略箭头", "v6-bootstrap off\n2001:db8::1 accept\n", "ip6 saddr 2001:db8::1 accept"},
+		{"省略箭头", "ipv6 off\n1.1.1.2 accept\n", "ip saddr 1.1.1.2 accept"},
+		{"只写协议", "ipv6 off\n1.1.1.2 -> tcp accept\n", "ip saddr 1.1.1.2 meta l4proto tcp accept"},
+		{"只写端口", "ipv6 off\n1.1.1.2 -> 8080 accept\n", "th dport 8080 accept"},
+		{"只写端口范围", "ipv6 off\n1.1.1.2 -> 90-100 accept\n", "th dport { 90-100 } accept"},
+		{"只写端口列表", "ipv6 off\n1.1.1.2 -> {80, 443} accept\n", "th dport { 80, 443 } accept"},
+		{"协议加端口", "ipv6 off\n1.1.1.2 -> tcp 8443 accept\n", "ip saddr 1.1.1.2 tcp dport 8443 accept"},
+		{"省略箭头带 log", "ipv6 off\n1.1.1.2 log drop\n", `ip saddr 1.1.1.2 log prefix "efw: " level info drop`},
+		{"ipv6 省略箭头", "2001:db8::1 accept\n", "ip6 saddr 2001:db8::1 accept"},
 	}
 	for _, tc := range valid {
 		t.Run(tc.name, func(t *testing.T) {
@@ -181,12 +181,12 @@ func TestBarePortLists(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"裸列表", "v6-bootstrap off\n1.1.1.1 -> 80,443 accept\n", "th dport { 80, 443 } accept"},
-		{"裸列表带空格", "v6-bootstrap off\n1.1.1.1 -> 80, 443 accept\n", "th dport { 80, 443 } accept"},
-		{"裸范围", "v6-bootstrap off\n1.1.1.1 -> 8080-8090 accept\n", "th dport { 8080-8090 } accept"},
-		{"裸列表混合范围", "v6-bootstrap off\n1.1.1.1 -> 80,443,8000-8010 accept\n", "th dport { 80, 443, 8000-8010 } accept"},
-		{"完整写法裸列表", "v6-bootstrap off\n1.1.1.1 -> tcp *:80,443 accept\n", "tcp dport { 80, 443 } accept"},
-		{"多端口 token 空格分隔", "v6-bootstrap off\n1.1.1.1 -> 80 443 accept\n", "th dport { 80, 443 } accept"},
+		{"裸列表", "ipv6 off\n1.1.1.1 -> 80,443 accept\n", "th dport { 80, 443 } accept"},
+		{"裸列表带空格", "ipv6 off\n1.1.1.1 -> 80, 443 accept\n", "th dport { 80, 443 } accept"},
+		{"裸范围", "ipv6 off\n1.1.1.1 -> 8080-8090 accept\n", "th dport { 8080-8090 } accept"},
+		{"裸列表混合范围", "ipv6 off\n1.1.1.1 -> 80,443,8000-8010 accept\n", "th dport { 80, 443, 8000-8010 } accept"},
+		{"完整写法裸列表", "ipv6 off\n1.1.1.1 -> tcp *:80,443 accept\n", "tcp dport { 80, 443 } accept"},
+		{"多端口 token 空格分隔", "ipv6 off\n1.1.1.1 -> 80 443 accept\n", "th dport { 80, 443 } accept"},
 	}
 	for _, tc := range valid {
 		t.Run(tc.name, func(t *testing.T) {
@@ -217,7 +217,7 @@ func TestBarePortLists(t *testing.T) {
 	}
 }
 
-// TestDirectiveEdgeCases 覆盖文件头指令（established / v6-bootstrap）的边界错误。
+// TestDirectiveEdgeCases 覆盖文件头指令（established / ipv6）的边界错误。
 func TestDirectiveEdgeCases(t *testing.T) {
 	cases := []struct {
 		name string
@@ -225,11 +225,11 @@ func TestDirectiveEdgeCases(t *testing.T) {
 		want string
 	}{
 		{"established 非法值", "established sometimes\n1.1.1.1 -> 80 accept\n", "established 只接受 auto 或 off"},
-		{"v6-bootstrap 非法值", "v6-bootstrap maybe\n1.1.1.1 -> 80 accept\n", "v6-bootstrap 只接受 auto 或 off"},
+		{"ipv6 非法值", "ipv6 maybe\n1.1.1.1 -> 80 accept\n", "ipv6 只接受 auto 或 off"},
 		{"established 重复", "established off\nestablished auto\n1.1.1.1 -> 80 accept\n", "established 指令重复"},
-		{"v6-bootstrap 重复", "v6-bootstrap off\nv6-bootstrap auto\n1.1.1.1 -> 80 accept\n", "v6-bootstrap 指令重复"},
+		{"ipv6 重复", "ipv6 off\nipv6 auto\n1.1.1.1 -> 80 accept\n", "ipv6 指令重复"},
 		{"指令缺参数", "established\n1.1.1.1 -> 80 accept\n", "需要一个参数"},
-		{"指令多余参数", "v6-bootstrap off extra\n1.1.1.1 -> 80 accept\n", "需要一个参数"},
+		{"指令多余参数", "ipv6 off extra\n1.1.1.1 -> 80 accept\n", "需要一个参数"},
 		{"指令在规则之后", "1.1.1.1 -> tcp *:80 accept\nestablished off\n", "必须位于所有规则之前"},
 		{"方括号未闭合", "1.1.1.1 -> tcp [2001:db8::1:80 accept\n", "方括号未闭合"},
 		{"方括号内是 v4", "1.1.1.1 -> tcp [10.0.0.1]:80 accept\n", "方括号只能用于 IPv6"},
@@ -251,7 +251,7 @@ func TestDirectiveEdgeCases(t *testing.T) {
 // TestAuditFixes 覆盖复核发现的问题：mapped IPv6、未知指令、解析分类、端口错误文案。
 func TestAuditFixes(t *testing.T) {
 	// P1：IPv4-mapped IPv6 按书写族保留，不折叠成 IPv4。
-	out := compileOK(t, "v6-bootstrap off\n::ffff:1.2.3.4 -> tcp *:80 accept\n")
+	out := compileOK(t, "::ffff:1.2.3.4 -> tcp *:80 accept\n")
 	if !strings.Contains(string(out), "ip6 saddr ::ffff:1.2.3.4") {
 		t.Fatalf("mapped IPv6 未被按 IPv6 处理:\n%s", out)
 	}
@@ -286,12 +286,12 @@ func TestBarePortRule(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"块内裸端口", "v6-bootstrap off\naccept{\n  80 443\n}\ndrop\n", "meta l4proto { tcp, udp } th dport { 80, 443 } accept"},
-		{"块内裸端口带协议", "v6-bootstrap off\naccept{\n  tcp 8080\n}\ndrop\n", "tcp dport 8080 accept"},
-		{"块内协议加多端口", "v6-bootstrap off\naccept{\n  tcp 80 443\n}\ndrop\n", "tcp dport { 80, 443 } accept"},
-		{"块内裸端口带 log", "v6-bootstrap off\naccept{\n  80 443 log\n}\ndrop\n", `meta l4proto { tcp, udp } th dport { 80, 443 } log prefix "efw: " level info accept`},
-		{"顶层裸端口带动作", "v6-bootstrap off\n80 443 accept\ndrop\n", "th dport { 80, 443 } accept"},
-		{"等价 * -> 多端口", "v6-bootstrap off\n* -> 80 443 accept\ndrop\n", "th dport { 80, 443 } accept"},
+		{"ipv6 off 裸端口", "ipv6 off\naccept{\n  80 443\n}\ndrop\n", "meta l4proto { tcp, udp } th dport { 80, 443 } accept"},
+		{"块内裸端口带协议", "ipv6 off\naccept{\n  tcp 8080\n}\ndrop\n", "tcp dport 8080 accept"},
+		{"块内协议加多端口", "ipv6 off\naccept{\n  tcp 80 443\n}\ndrop\n", "tcp dport { 80, 443 } accept"},
+		{"块内裸端口带 log", "ipv6 off\naccept{\n  80 443 log\n}\ndrop\n", `meta l4proto { tcp, udp } th dport { 80, 443 } log prefix "efw: " level info accept`},
+		{"顶层裸端口带动作", "ipv6 off\n80 443 accept\ndrop\n", "th dport { 80, 443 } accept"},
+		{"等价 * -> 多端口", "ipv6 off\n* -> 80 443 accept\ndrop\n", "th dport { 80, 443 } accept"},
 	}
 	for _, tc := range valid {
 		t.Run(tc.name, func(t *testing.T) {

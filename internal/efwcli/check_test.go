@@ -35,7 +35,7 @@ func compileForTest(src []byte, opts efwcli.Options) ([]byte, []errs.Warning, er
 
 // TestCheckValidFile -c 校验合法文件：成功静默（stdout/stderr 都为空），exit 0。
 func TestCheckValidFile(t *testing.T) {
-	path := writeACL(t, "rules.acl", "v6-bootstrap off\nallow { 1.1.1.1 -> 80 }\ndrop\n", 0o644)
+	path := writeACL(t, "rules.acl", "ipv6 off\nallow { 1.1.1.1 -> 80 }\ndrop\n", 0o644)
 	for _, args := range [][]string{
 		{"-c", path},
 		{"--check", path},
@@ -53,7 +53,7 @@ func TestCheckValidFile(t *testing.T) {
 
 // TestCheckStdin 无文件参数时从 stdin 读取。
 func TestCheckStdin(t *testing.T) {
-	code, out, errOut := runCheckCLI(t, []string{"-c"}, "v6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n")
+	code, out, errOut := runCheckCLI(t, []string{"-c"}, "ipv6 off\naccept { 1.1.1.1 }\ndrop\n")
 	if code != 0 || out != "" || errOut != "" {
 		t.Fatalf("期望静默成功，实际 exit=%d stdout=%q stderr=%q", code, out, errOut)
 	}
@@ -76,7 +76,7 @@ func TestCheckSyntaxError(t *testing.T) {
 
 // TestCheckSemanticError -c 是完整编译校验，缺兜底这类语义错误同样报错（不是只查语法）。
 func TestCheckSemanticError(t *testing.T) {
-	path := writeACL(t, "nofallback.acl", "v6-bootstrap off\naccept { 1.1.1.1 -> 80 }\n", 0o644)
+	path := writeACL(t, "nofallback.acl", "ipv6 off\naccept { 1.1.1.1 -> 80 }\n", 0o644)
 	code, _, errOut := runCheckCLI(t, []string{"-c", path}, "")
 	if code != 1 {
 		t.Fatalf("期望 exit 1，实际 %d", code)
@@ -88,7 +88,7 @@ func TestCheckSemanticError(t *testing.T) {
 
 // TestCheckWarnings 告警不算失败：exit 0，告警照常写 stderr；--quiet 可抑制。
 func TestCheckWarnings(t *testing.T) {
-	path := writeACL(t, "fallback-accept.acl", "v6-bootstrap off\naccept { 1.1.1.1 -> 80 }\naccept\n", 0o644)
+	path := writeACL(t, "fallback-accept.acl", "ipv6 off\naccept { 1.1.1.1 -> 80 }\naccept\n", 0o644)
 	code, out, errOut := runCheckCLI(t, []string{"-c", path}, "")
 	if code != 0 || out != "" {
 		t.Fatalf("告警不应导致失败，实际 exit=%d stdout=%q", code, out)
@@ -103,7 +103,7 @@ func TestCheckWarnings(t *testing.T) {
 
 // TestCheckRejectsOutput -c 不产出产物，与 -o 互斥（用法错误 exit 2）。
 func TestCheckRejectsOutput(t *testing.T) {
-	path := writeACL(t, "rules.acl", "v6-bootstrap off\naccept { 1.1.1.1 }\ndrop\n", 0o644)
+	path := writeACL(t, "rules.acl", "ipv6 off\naccept { 1.1.1.1 }\ndrop\n", 0o644)
 	code, _, errOut := runCheckCLI(t, []string{"-c", "-o", "out.nft", path}, "")
 	if code != 2 {
 		t.Fatalf("期望 exit 2，实际 %d（stderr: %s）", code, errOut)

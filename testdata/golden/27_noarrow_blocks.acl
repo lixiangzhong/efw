@@ -1,5 +1,3 @@
-v6-bootstrap off
-
 accept {
   1.1.1.1
   1.1.1.2 tcp

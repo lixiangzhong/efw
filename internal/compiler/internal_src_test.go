@@ -8,14 +8,14 @@ import (
 // TestNoBuiltinSourceTrust 链首只信任 loopback：不再隐式放行任何来源网段
 // （RFC1918 / CGNAT / link-local / IPv6 ULA），内网、Tailscale、容器来源都必须显式写规则。
 func TestNoBuiltinSourceTrust(t *testing.T) {
-	// v6-bootstrap off 下完全不出现任何内置网段（含 fe80::/10）。
-	noV6Out := string(compileOK(t, "v6-bootstrap off\naccept { 8.8.8.8 -> 8080 }\ndrop\n"))
+	// ipv6 off 下完全不出现任何内置网段（含 fe80::/10）。
+	noV6Out := string(compileOK(t, "ipv6 off\naccept { 8.8.8.8 -> 8080 }\ndrop\n"))
 	for _, banned := range []string{
 		"100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
 		"fc00::/7", "fe80::/10", "::1",
 	} {
 		if strings.Contains(noV6Out, banned) {
-			t.Fatalf("v6-bootstrap off 下不应出现 %q：\n%s", banned, noV6Out)
+			t.Fatalf("ipv6 off 下不应出现 %q：\n%s", banned, noV6Out)
 		}
 	}
 
@@ -60,9 +60,9 @@ func TestNoBuiltinSourceTrust(t *testing.T) {
 	}
 }
 
-// TestV6BootstrapInfrastructure v6-bootstrap 除 NDP/DHCPv6 外还要放行 ICMPv6 错误
+// TestIPv6AutoInfrastructure ipv6 auto 除 NDP/DHCPv6 外还要放行 ICMPv6 错误
 // （PMTUD 依赖 packet-too-big）与 MLD 查询：链路本地来源不再被隐式信任后，这些是 IPv6 的底座。
-func TestV6BootstrapInfrastructure(t *testing.T) {
+func TestIPv6AutoInfrastructure(t *testing.T) {
 	out := string(compileOK(t, "accept { 8.8.8.8 -> 8080 }\ndrop\n"))
 	for _, want := range []string{
 		"destination-unreachable",
@@ -75,7 +75,7 @@ func TestV6BootstrapInfrastructure(t *testing.T) {
 		"ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept",
 	} {
 		if !strings.Contains(out, want) {
-			t.Fatalf("v6-bootstrap 缺少 %q：\n%s", want, out)
+			t.Fatalf("ipv6 auto 缺少 %q：\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "udp dport { 546, 547 }") {

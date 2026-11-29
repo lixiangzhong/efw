@@ -171,7 +171,7 @@ func TestApplyFailures(t *testing.T) {
 	})
 
 	t.Run("编译失败不应用规则", func(t *testing.T) {
-		badPath := writeACL(t, "v6-bootstrap off\naccept { 1.1.1.1 -> tcp *:80 }\n") // 缺少兜底
+		badPath := writeACL(t, "ipv6 off\naccept { 1.1.1.1 -> tcp *:80 }\n") // 缺少兜底
 		nft := newFakeNft(t)
 		var stdout, stderr bytes.Buffer
 		exit := run([]string{"apply", badPath}, strings.NewReader(""), &stdout, &stderr)

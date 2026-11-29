@@ -1,4 +1,4 @@
-v6-bootstrap off
+ipv6 off
 
 accept { 2.2.2.2 -> tcp *:22 log }
 reject { 3.3.3.3 -> tcp *:443 log }

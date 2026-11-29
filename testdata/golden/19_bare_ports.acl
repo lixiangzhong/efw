@@ -1,4 +1,4 @@
-v6-bootstrap off
+ipv6 off
 
 accept { 1.1.1.1 -> 80,443 }
 accept { 1.1.1.2 -> 8080-8090 }

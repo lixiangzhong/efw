@@ -12,7 +12,7 @@ import (
 // nft 结构关键字，以及产物里的内置链名/集合名。
 var reservedSetNames = map[string]struct{}{
 	"accept": {}, "allow": {}, "drop": {}, "reject": {}, "log": {}, "iface": {},
-	"private": {}, "masquerade": {}, "established": {}, "v6-bootstrap": {},
+	"private": {}, "masquerade": {}, "established": {}, "ipv6": {},
 	"forward": {}, "auto": {}, "off": {}, "default": {}, "set": {},
 	"table": {}, "chain": {}, "type": {}, "hook": {}, "priority": {},
 	"policy": {}, "elements": {}, "flags": {}, "interval": {},
@@ -117,6 +117,11 @@ func Check(f *ir.File, fileName string) (errs.Errors, []errs.Warning) {
 	// 目的 NAT：端口映射、地址族与 ICMP 约束。
 	problems = append(problems, validateDnats(f, fileName)...)
 
+	// ipv6 off 时禁止显式 IPv6 规则（混合集合、private、双栈 icmp 等允许并只展开 IPv4）。
+	if !f.IPv6 {
+		problems = append(problems, validateIPv6Off(f, fileName)...)
+	}
+
 	// W1：相同匹配、不同动作 → 后者不可达。
 	seen := make(map[string]ir.Rule, len(f.Rules))
 	for _, r := range f.Rules {
@@ -163,9 +168,9 @@ func Check(f *ir.File, fileName string) (errs.Errors, []errs.Warning) {
 	}
 
 	if fallback == ir.VerdictAccept {
-		if f.V6Bootstrap {
-			warns = append(warns, errs.NewWarning(fileName, 0, 0, errs.CodeV6BootstrapIdle,
-				"兜底为 accept 时 v6-bootstrap auto 无实际作用"))
+		if f.IPv6 {
+			warns = append(warns, errs.NewWarning(fileName, 0, 0, errs.CodeIPv6Idle,
+				"兜底为 accept 时 ipv6 auto 无需注入 IPv6 基础设施放行"))
 		}
 		warns = append(warns, errs.NewWarning(fileName, 0, 0, errs.CodeFallbackAccept,
 			"兜底为 accept：未命中流量一律放行"))
@@ -175,6 +180,43 @@ func Check(f *ir.File, fileName string) (errs.Errors, []errs.Warning) {
 	warns = append(warns, dnatInputAllowWarnings(f, fileName)...)
 
 	return problems, warns
+}
+
+// validateIPv6Off 在 ipv6 off 模式下拒绝所有显式 IPv6 规则（地址、单栈 v6 协议、纯 v6 命名集合、v6 NAT）。
+func validateIPv6Off(f *ir.File, fileName string) errs.Errors {
+	var problems errs.Errors
+	addErr := func(line int, format string, args ...any) {
+		problems = append(problems, errs.NewError(fileName, line, 0, errs.CategorySemantic, errs.CodeSemantic, format, args...))
+	}
+
+	for _, r := range f.Rules {
+		if r.Src.HasFamily() && r.Src.Family == ir.FamilyIPv6 {
+			addErr(r.Line, "ipv6 off 下不允许 IPv6 源地址或纯 IPv6 命名集合")
+		}
+		if r.Dst.HasFamily() && r.Dst.Family == ir.FamilyIPv6 {
+			addErr(r.Line, "ipv6 off 下不允许 IPv6 目的地址")
+		}
+		if r.Proto.Family() == ir.FamilyIPv6 {
+			addErr(r.Line, "ipv6 off 下不允许单栈 IPv6 协议 %s", r.Proto)
+		}
+	}
+	for _, m := range f.Masquerades {
+		if m.Src.HasFamily() && m.Src.Family == ir.FamilyIPv6 {
+			addErr(m.Line, "ipv6 off 下不允许 IPv6 masquerade 源地址")
+		}
+	}
+	for _, entry := range f.Dnats {
+		if entry.Src.HasFamily() && entry.Src.Family == ir.FamilyIPv6 {
+			addErr(entry.Line, "ipv6 off 下不允许 IPv6 dnat 源地址")
+		}
+		if entry.Proto.Family() == ir.FamilyIPv6 {
+			addErr(entry.Line, "ipv6 off 下不允许单栈 IPv6 协议 %s", entry.Proto)
+		}
+		if !entry.Target.Local && entry.Target.Addr.Family == ir.FamilyIPv6 {
+			addErr(entry.Line, "ipv6 off 下不允许 IPv6 dnat 目标地址")
+		}
+	}
+	return problems
 }
 
 // validateDnats 校验目的 NAT 条目：端口映射必须可表示，跨机目标的地址族必须与
