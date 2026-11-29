@@ -83,7 +83,7 @@ iifname "lo" accept
 - `iface` 生成 `iifname "<name>"`，input 与 forward 都生效；forward 侧是 `ct status dnat iifname "<name>"`，所以容器→宿主发布端口（hairpin）也能放行。
 - rootless Podman 没有宿主侧 DNAT（pasta/slirp4netns + 用户态端口转发）：发布端口由宿主进程监听，落在 input 链的端口 ACL 里；容器访问宿主服务的源地址是宿主地址或 loopback，若被拦需在 ACL 显式放行。
 - 需要按入口网卡整卡放行/拒绝时，单独写一条 `iface <网卡名>` 规则（支持尾缀 `*` 通配，如 `iface br-*`；可加 `log`；不能与源/端口组合）；不写 iface 即不限定，多网卡/网卡改名都不影响。
-- **IPv6 基础流量**：兜底为 `drop`/`reject` 时 `v6-bootstrap auto` 会自动放行 NDP（RS/RA/NS/NA）、MLD 查询、ICMPv6 错误报文（含 PMTUD 依赖的 packet-too-big）与 DHCPv6。链路本地来源不再被隐式信任后，这些是 IPv6 的底座；`v6-bootstrap off` 时必须自己放行，否则邻居解析、组播成员关系和大包传输会断。
+- **IPv6 策略（`ipv6 auto|off`）**：默认 `ipv6 auto` 在兜底为 `drop`/`reject` 时自动放行 NDP（RS/RA/NS/NA）、MLD 查询、ICMPv6 错误报文（含 PMTUD 依赖的 packet-too-big）与 DHCPv6 客户端；写 `ipv6 off` 时不放行上述基础设施流量，并在 `lo` 与 `established,related` 之后注入 `meta nfproto ipv6 drop`（forward 链为 `ct status dnat meta nfproto ipv6 drop`），双栈原语只展开 IPv4，显式 IPv6 规则直接报错（E102）。
 - 残余风险：显式放行的来源仍可能被伪造；`rp_filter=0` 时建议开启反向路径过滤（`sysctl -w net.ipv4.conf.all.rp_filter=1`）。
 
 > Tailscale 的 `ts-input` 链对 `100.64.0.0/10` 的 accept **不是终结动作**，同 hook 上 efw 的兜底 `drop` 仍然生效：tailnet 访问必须在 ACL 里显式写 `iface tailscale0`，不能依赖 Tailscale 自己的规则。

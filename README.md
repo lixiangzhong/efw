@@ -4,7 +4,7 @@
 
 - 默认纯离线编译；`efw apply` 编译后直接原子应用到内核，重复执行即覆盖。
 - 覆盖入站（`input`）与容器发布端口（`forward`，仅 DNAT 流量，Docker/Podman）；可选 `dnat` 入站目的 NAT（`prerouting`：本机端口重定向 / 跨机端口转发）与 `masquerade` 出站源 NAT（`postrouting`）。`table inet` 双栈。
-- **默认零来源信任**：链首只放行 `iifname "lo"`；RFC1918、CGNAT、IPv4/IPv6 link-local、IPv6 ULA 都不隐式放行，内网/Tailscale/容器来源一律在 ACL 里显式写 `private`、网段或 `iface <网卡名>`（容器用 `iface br-*` / `iface docker0`，`apply` 不探测运行时网段）。IPv6 的 NDP/MLD/ICMPv6 错误与 DHCPv6 由 `v6-bootstrap` 兜底。
+- **默认零来源信任**：链首只放行 `iifname "lo"`；RFC1918、CGNAT、IPv4/IPv6 link-local、IPv6 ULA 都不隐式放行，内网/Tailscale/容器来源一律在 ACL 里显式写 `private`、网段或 `iface <网卡名>`（容器用 `iface br-*` / `iface docker0`，`apply` 不探测运行时网段）。默认 `ipv6 auto` 下，IPv6 的 NDP/MLD/ICMPv6 错误与 DHCPv6 会自动兜底；`ipv6 off` 可彻底拦截外部入站与 DNAT 转发的 IPv6 流量。
 
 设计细节、错误码与验收标准见本地 SPEC.md（不纳入版本库），本文只讲怎么用。
 
@@ -68,7 +68,7 @@ efw-nft08 apply rules.acl
 <!-- golden: 37_readme_quickstart（此块是 testdata/golden 用例的输入，改动需同步重生成） -->
 ```text
 # 公司出口白名单
-v6-bootstrap off
+ipv6 off
 
 accept {
     tcp 1.1.4.0/24 -> 80
@@ -126,7 +126,7 @@ nft -f rules.nft      # 真正生效
 
 ```text
 established auto|off               # 默认 auto：链首放行已建立连接
-v6-bootstrap auto|off              # 默认 auto：兜底为 drop/reject 时放行 IPv6 NDP/MLD/ICMPv6 错误与 DHCPv6
+ipv6 auto|off                      # 默认 auto：自动放行 IPv6 NDP/MLD/ICMPv6 错误与 DHCPv6；off 拦截全部外部入站 IPv6
 priority <关键字|整数>             # input/forward 链 priority（默认 -99；显式 --priority 优先）
 
 accept { <规则> }                  # 块内省略 action，继承块动作（allow 是 accept 的别名）
@@ -273,7 +273,7 @@ accept {
 
 - 内网访问写 `private`（独立一行，RFC1918 + ULA）、具体网段或命名集合；Tailscale 这类 VPN 写 `iface tailscale0`（按 `ip -br link` 的实际网卡名，也可写 `tailscale*`）。
 - 如需整卡放行/拒绝，用独立规则 `iface <网卡名>`（支持尾缀 `*`，不能与源/端口组合）。
-- IPv6 基础流量（NDP、MLD、ICMPv6 错误含 PMTUD）与 DHCPv6 由 `v6-bootstrap auto` 在兜底为 `drop`/`reject` 时自动放行；`v6-bootstrap off` 时要自己保证这些类型可达，否则 IPv6 邻居解析与大包传输会断。
+- IPv6 基础流量（NDP、MLD、ICMPv6 错误含 PMTUD）与 DHCPv6 默认由 `ipv6 auto` 在兜底为 `drop`/`reject` 时自动放行；写 `ipv6 off` 会关闭基础设施放行并在 `lo`/`established,related` 之后拦截全部外部 IPv6 入站与 DNAT 转发流量（双栈原语仅展开 IPv4，显式 IPv6 规则报 E102）。
 - `masquerade` 只做源 NAT，不改变 FORWARD 过滤：转发是否放行取决于 `ip_forward` 与主机 FORWARD 策略（efw 的 `forward` 链只处理 DNAT 流量）。
 - `dnat` 的本机重定向（`redirect`）会改写目的地址：目标端口必须在 `input` 链显式放行（缺放行有 W5 告警）；服务需要原目的信息时用 `IP_RECVORIGDSTADDR`。跨机 DNAT 的转发放行落在 `forward` 链。
 - 显式放行的来源仍可能被伪造；`rp_filter=0` 时建议开启反向路径过滤。
